@@ -105,4 +105,7 @@ public class VillaRepository : IVillaRepository
         var existingCount = await _db.Amenities.CountAsync(a => ids.Contains(a.Id), cancellationToken);
         return existingCount == ids.Count;
     }
+
+    public Task<int> CountAsync(CancellationToken cancellationToken = default) =>
+        _db.Villas.AsNoTracking().CountAsync(cancellationToken);
 }

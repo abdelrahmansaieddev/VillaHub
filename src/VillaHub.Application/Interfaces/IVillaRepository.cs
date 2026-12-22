@@ -12,6 +12,7 @@ public interface IVillaRepository
     void AddVillaAmenity(VillaAmenity villaAmenity);
     void RemoveImage(VillaImage image);
     Task<bool> AllAmenitiesExistAsync(IReadOnlyCollection<Guid> amenityIds, CancellationToken cancellationToken = default);
+    Task<int> CountAsync(CancellationToken cancellationToken = default);
 }
 
 public class VillaSearchQueryData

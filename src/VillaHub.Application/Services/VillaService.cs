@@ -20,6 +20,7 @@ public class VillaService : IVillaService
     };
 
     private readonly IVillaRepository _villas;
+    private readonly IReviewRepository _reviews;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IFileStorage _fileStorage;
     private readonly IValidator<CreateVillaRequest> _createValidator;
@@ -28,6 +29,7 @@ public class VillaService : IVillaService
 
     public VillaService(
         IVillaRepository villas,
+        IReviewRepository reviews,
         IUnitOfWork unitOfWork,
         IFileStorage fileStorage,
         IValidator<CreateVillaRequest> createValidator,
@@ -35,6 +37,7 @@ public class VillaService : IVillaService
         IValidator<VillaSearchQuery> searchValidator)
     {
         _villas = villas;
+        _reviews = reviews;
         _unitOfWork = unitOfWork;
         _fileStorage = fileStorage;
         _createValidator = createValidator;
@@ -65,9 +68,12 @@ public class VillaService : IVillaService
             PageSize = pageSize
         }, cancellationToken);
 
+        var dtos = items.Select(v => v.ToDto()).ToList();
+        await ApplyRatingSummariesAsync(dtos, cancellationToken);
+
         return Result<PagedResult<VillaDto>>.Success(new PagedResult<VillaDto>
         {
-            Items = items.Select(v => v.ToDto()).ToList(),
+            Items = dtos,
             Page = page,
             PageSize = pageSize,
             TotalCount = totalCount,
@@ -83,7 +89,9 @@ public class VillaService : IVillaService
             return Result<VillaDto>.Failure(ResultStatus.NotFound, "Villa not found.");
         }
 
-        return Result<VillaDto>.Success(villa.ToDto());
+        var dto = villa.ToDto();
+        await ApplyRatingSummariesAsync(new[] { dto }, cancellationToken);
+        return Result<VillaDto>.Success(dto);
     }
 
     public async Task<Result<VillaDto>> CreateAsync(Guid userId, string role, CreateVillaRequest request, CancellationToken cancellationToken = default)
@@ -128,7 +136,9 @@ public class VillaService : IVillaService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         var created = await _villas.GetByIdAsync(villa.Id, includeInactive: true, cancellationToken);
-        return Result<VillaDto>.Success(created!.ToDto(), "Villa created successfully.");
+        var createdDto = created!.ToDto();
+        await ApplyRatingSummariesAsync(new[] { createdDto }, cancellationToken);
+        return Result<VillaDto>.Success(createdDto, "Villa created successfully.");
     }
 
     public async Task<Result<VillaDto>> UpdateAsync(Guid id, Guid userId, string role, UpdateVillaRequest request, CancellationToken cancellationToken = default)
@@ -182,7 +192,9 @@ public class VillaService : IVillaService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         var updated = await _villas.GetByIdAsync(villa.Id, includeInactive: true, cancellationToken);
-        return Result<VillaDto>.Success(updated!.ToDto(), "Villa updated successfully.");
+        var updatedDto = updated!.ToDto();
+        await ApplyRatingSummariesAsync(new[] { updatedDto }, cancellationToken);
+        return Result<VillaDto>.Success(updatedDto, "Villa updated successfully.");
     }
 
     public async Task<Result<string>> DeleteAsync(Guid id, Guid userId, string role, CancellationToken cancellationToken = default)
@@ -315,6 +327,24 @@ public class VillaService : IVillaService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<VillaImageDto>.Success(image.ToDto(), "Main image updated successfully.");
+    }
+
+    private async Task ApplyRatingSummariesAsync(IReadOnlyCollection<VillaDto> villas, CancellationToken cancellationToken)
+    {
+        if (villas.Count == 0)
+        {
+            return;
+        }
+
+        var summaries = await _reviews.GetVillaRatingSummariesAsync(villas.Select(v => v.Id).ToList(), cancellationToken);
+        foreach (var villa in villas)
+        {
+            if (summaries.TryGetValue(villa.Id, out var summary))
+            {
+                villa.AverageRating = summary.AverageRating;
+                villa.ReviewCount = summary.ReviewCount;
+            }
+        }
     }
 
     private static Result<T>? CheckManageAccess<T>(Villa? villa, Guid userId, string role)

@@ -15,6 +15,8 @@ public class VillaDto
     public int Bathrooms { get; set; }
     public int MaxGuests { get; set; }
     public bool IsActive { get; set; }
+    public double? AverageRating { get; set; }
+    public int ReviewCount { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<VillaImageDto> Images { get; set; } = new();

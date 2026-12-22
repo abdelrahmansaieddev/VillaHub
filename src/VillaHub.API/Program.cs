@@ -8,14 +8,20 @@ using Microsoft.OpenApi.Models;
 using VillaHub.API.Middleware;
 using VillaHub.Application.Common;
 using VillaHub.Application.Common.Settings;
+using VillaHub.Application.DTOs.Admin;
 using VillaHub.Application.DTOs.Auth;
 using VillaHub.Application.DTOs.Bookings;
+using VillaHub.Application.DTOs.Favorites;
+using VillaHub.Application.DTOs.Reviews;
 using VillaHub.Application.DTOs.Users;
 using VillaHub.Application.DTOs.Villas;
 using VillaHub.Application.Interfaces;
 using VillaHub.Application.Services;
+using VillaHub.Application.Validators.Admin;
 using VillaHub.Application.Validators.Auth;
 using VillaHub.Application.Validators.Bookings;
+using VillaHub.Application.Validators.Favorites;
+using VillaHub.Application.Validators.Reviews;
 using VillaHub.Application.Validators.Users;
 using VillaHub.Application.Validators.Villas;
 using VillaHub.Infrastructure.Email;
@@ -153,6 +159,11 @@ builder.Services.AddScoped<IVillaService, VillaService>();
 builder.Services.AddScoped<IAmenityService, AmenityService>();
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddScoped<IFavoriteRepository, FavoriteRepository>();
+builder.Services.AddScoped<IFavoriteService, FavoriteService>();
+builder.Services.AddScoped<IReviewRepository, ReviewRepository>();
+builder.Services.AddScoped<IReviewService, ReviewService>();
+builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<AdminSeeder>();
 
 builder.Services.AddScoped<IValidator<RegisterRequest>, RegisterRequestValidator>();
@@ -169,6 +180,10 @@ builder.Services.AddScoped<IValidator<UpdateVillaRequest>, UpdateVillaRequestVal
 builder.Services.AddScoped<IValidator<VillaSearchQuery>, VillaSearchQueryValidator>();
 builder.Services.AddScoped<IValidator<CreateBookingRequest>, CreateBookingRequestValidator>();
 builder.Services.AddScoped<IValidator<BookingQuery>, BookingQueryValidator>();
+builder.Services.AddScoped<IValidator<FavoriteQuery>, FavoriteQueryValidator>();
+builder.Services.AddScoped<IValidator<CreateReviewRequest>, CreateReviewRequestValidator>();
+builder.Services.AddScoped<IValidator<ReviewQuery>, ReviewQueryValidator>();
+builder.Services.AddScoped<IValidator<AdminUserQuery>, AdminUserQueryValidator>();
 
 var app = builder.Build();
 
