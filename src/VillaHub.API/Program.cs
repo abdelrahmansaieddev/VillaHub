@@ -10,14 +10,17 @@ using VillaHub.Application.Common;
 using VillaHub.Application.Common.Settings;
 using VillaHub.Application.DTOs.Auth;
 using VillaHub.Application.DTOs.Users;
+using VillaHub.Application.DTOs.Villas;
 using VillaHub.Application.Interfaces;
 using VillaHub.Application.Services;
 using VillaHub.Application.Validators.Auth;
 using VillaHub.Application.Validators.Users;
+using VillaHub.Application.Validators.Villas;
 using VillaHub.Infrastructure.Email;
 using VillaHub.Infrastructure.Identity;
 using VillaHub.Infrastructure.Persistence;
 using VillaHub.Infrastructure.Persistence.Repositories;
+using VillaHub.Infrastructure.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -115,6 +118,20 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
     options.AddPolicy("OwnerOnly", policy => policy.RequireRole("Owner"));
     options.AddPolicy("CustomerOnly", policy => policy.RequireRole("Customer"));
+    options.AddPolicy("OwnerOrAdmin", policy => policy.RequireRole("Owner", "Admin"));
+});
+
+var storageRootSetting = builder.Configuration["FileStorage:RootPath"] ?? "wwwroot/uploads/villas";
+var storageRoot = Path.IsPathRooted(storageRootSetting)
+    ? storageRootSetting
+    : Path.Combine(builder.Environment.ContentRootPath, storageRootSetting);
+Directory.CreateDirectory(Path.Combine(builder.Environment.ContentRootPath, "wwwroot"));
+Directory.CreateDirectory(storageRoot);
+var storageRequestPath = builder.Configuration["FileStorage:RequestPath"] ?? "/uploads/villas";
+builder.Services.Configure<FileStorageSettings>(options =>
+{
+    options.RootPath = storageRoot;
+    options.RequestPath = storageRequestPath;
 });
 
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -127,6 +144,11 @@ builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IEmailService, LogEmailService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IVillaRepository, VillaRepository>();
+builder.Services.AddScoped<IAmenityRepository, AmenityRepository>();
+builder.Services.AddScoped<IFileStorage, LocalFileStorage>();
+builder.Services.AddScoped<IVillaService, VillaService>();
+builder.Services.AddScoped<IAmenityService, AmenityService>();
 builder.Services.AddScoped<AdminSeeder>();
 
 builder.Services.AddScoped<IValidator<RegisterRequest>, RegisterRequestValidator>();
@@ -138,6 +160,9 @@ builder.Services.AddScoped<IValidator<LogoutRequest>, LogoutRequestValidator>();
 builder.Services.AddScoped<IValidator<ForgotPasswordRequest>, ForgotPasswordRequestValidator>();
 builder.Services.AddScoped<IValidator<ResetPasswordRequest>, ResetPasswordRequestValidator>();
 builder.Services.AddScoped<IValidator<UpdateProfileRequest>, UpdateProfileRequestValidator>();
+builder.Services.AddScoped<IValidator<CreateVillaRequest>, CreateVillaRequestValidator>();
+builder.Services.AddScoped<IValidator<UpdateVillaRequest>, UpdateVillaRequestValidator>();
+builder.Services.AddScoped<IValidator<VillaSearchQuery>, VillaSearchQueryValidator>();
 
 var app = builder.Build();
 
@@ -150,6 +175,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

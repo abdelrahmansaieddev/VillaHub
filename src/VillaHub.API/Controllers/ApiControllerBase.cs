@@ -31,4 +31,7 @@ public abstract class ApiControllerBase : ControllerBase
 
     protected Guid CurrentUserId =>
         Guid.Parse(User.FindFirst("sub")?.Value ?? throw new InvalidOperationException("User id claim is missing."));
+
+    protected string CurrentUserRole =>
+        User.FindFirst("role")?.Value ?? string.Empty;
 }
