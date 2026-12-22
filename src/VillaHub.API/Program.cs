@@ -9,11 +9,13 @@ using VillaHub.API.Middleware;
 using VillaHub.Application.Common;
 using VillaHub.Application.Common.Settings;
 using VillaHub.Application.DTOs.Auth;
+using VillaHub.Application.DTOs.Bookings;
 using VillaHub.Application.DTOs.Users;
 using VillaHub.Application.DTOs.Villas;
 using VillaHub.Application.Interfaces;
 using VillaHub.Application.Services;
 using VillaHub.Application.Validators.Auth;
+using VillaHub.Application.Validators.Bookings;
 using VillaHub.Application.Validators.Users;
 using VillaHub.Application.Validators.Villas;
 using VillaHub.Infrastructure.Email;
@@ -149,6 +151,8 @@ builder.Services.AddScoped<IAmenityRepository, AmenityRepository>();
 builder.Services.AddScoped<IFileStorage, LocalFileStorage>();
 builder.Services.AddScoped<IVillaService, VillaService>();
 builder.Services.AddScoped<IAmenityService, AmenityService>();
+builder.Services.AddScoped<IBookingRepository, BookingRepository>();
+builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<AdminSeeder>();
 
 builder.Services.AddScoped<IValidator<RegisterRequest>, RegisterRequestValidator>();
@@ -163,6 +167,8 @@ builder.Services.AddScoped<IValidator<UpdateProfileRequest>, UpdateProfileReques
 builder.Services.AddScoped<IValidator<CreateVillaRequest>, CreateVillaRequestValidator>();
 builder.Services.AddScoped<IValidator<UpdateVillaRequest>, UpdateVillaRequestValidator>();
 builder.Services.AddScoped<IValidator<VillaSearchQuery>, VillaSearchQueryValidator>();
+builder.Services.AddScoped<IValidator<CreateBookingRequest>, CreateBookingRequestValidator>();
+builder.Services.AddScoped<IValidator<BookingQuery>, BookingQueryValidator>();
 
 var app = builder.Build();
 
