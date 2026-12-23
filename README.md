@@ -1,7 +1,7 @@
-# VillaHub API
+# VillaHub — API + MVC Web Client
 
-Short-stay villa rental REST API for three roles: **Admin**, **Owner**, and **Customer**.
-Built with ASP.NET Core 8, EF Core, SQL Server, JWT authentication, OTP verification, and Clean Architecture.
+Short-stay villa rental platform for three roles: **Admin**, **Owner**, and **Customer**.
+Built with ASP.NET Core 8, EF Core, SQL Server, JWT authentication, OTP verification, Clean Architecture, and an ASP.NET Core MVC web client that consumes the API over HTTP.
 
 ## Features
 
@@ -23,9 +23,10 @@ Built with ASP.NET Core 8, EF Core, SQL Server, JWT authentication, OTP verifica
 | `src/VillaHub.Application` | DTOs, interfaces, services (business rules), FluentValidation validators, mappings, result types. No DbContext or SQL. |
 | `src/VillaHub.Infrastructure` | EF Core `AppDbContext`, Fluent API configurations, migrations, repositories, unit of work, JWT token service, BCrypt hashing, email stub, local file storage, admin seeder. |
 | `src/VillaHub.API` | Controllers, `Program.cs`, middleware, Swagger, configuration. Thin layer only. |
+| `src/VillaHub.Web` | ASP.NET Core MVC web client. Calls the API over HTTP with `HttpClient`, stores JWT access/refresh tokens in Session, and has no DbContext or project reference to Domain/Infrastructure. |
 | `src/VillaHub.UnitTests` | xUnit + Moq + EF Core InMemory tests for business rules. |
 
-Dependencies point inward: `API -> Application, Infrastructure`; `Infrastructure -> Application`; `Application -> Domain`; `Domain` depends on nothing.
+Dependencies point inward: `API -> Application, Infrastructure`; `Infrastructure -> Application`; `Application -> Domain`; `Domain` depends on nothing. The Web client talks to the API only over HTTP (`ApiSettings:BaseUrl`) and has no project references to the API or other backend projects.
 
 ## Tech stack
 
@@ -35,6 +36,7 @@ Dependencies point inward: `API -> Application, Infrastructure`; `Infrastructure
 - BCrypt.Net-Next for password hashing, SHA-256 for OTP/refresh token hashes
 - JWT Bearer authentication (`Microsoft.AspNetCore.Authentication.JwtBearer`)
 - Swashbuckle / Swagger UI
+- ASP.NET Core MVC web client, Bootstrap 5, server-side `HttpClient`, Session
 - xUnit, Moq, EF Core InMemory
 - Docker multi-stage build + Docker Compose (API + SQL Server 2022)
 
@@ -81,6 +83,42 @@ Prerequisites: .NET 8 SDK and SQL Server (LocalDB/Express/full).
 
 4. Open Swagger: <https://localhost:53479/swagger> — health check: <https://localhost:53479/api/health>.
    Use the HTTPS URL; the HTTP endpoint redirects.
+
+5. Run the Web client in a second terminal (keep the API running):
+
+   ```powershell
+   dotnet run --project src/VillaHub.Web --launch-profile VillaHub.Web
+   ```
+
+   Open the Web app: <https://localhost:54479> (HTTP port 54480 redirects to HTTPS).
+
+   The Web client reads the API URL from `src/VillaHub.Web/appsettings.json`:
+
+   ```json
+   {
+     "ApiSettings": {
+       "BaseUrl": "https://localhost:53479"
+     }
+   }
+   ```
+
+   The Web client calls the API from the server with `HttpClient`, so no CORS configuration is needed in the API.
+
+### Web client pages
+
+| Page | Route | Access |
+| --- | --- | --- |
+| Home + villa search/filter (city, min/max price, guests) | `/` | Public |
+| Villa details (images, amenities, reviews, average rating, booking form) | `/Villas/Details/{id}` | Public |
+| Login | `/Account/Login` | Public |
+| Register | `/Account/Register` | Public |
+| Verify OTP + resend OTP | `/Account/VerifyOtp` | Public |
+| My Bookings + cancel | `/Bookings/My` | Customer |
+| Owner: My Villas + Create/Edit villa | `/Owner/Villas`, `/Owner/CreateVilla`, `/Owner/EditVilla/{id}` | Owner |
+| Owner: Bookings + Confirm/Reject | `/Owner/Bookings` | Owner |
+| Logout (clears session) | `POST /Account/Logout` | Authenticated |
+
+The Web client stores the JWT access and refresh tokens in server-side Session (HttpOnly session cookie), attaches `Authorization: Bearer <access token>` to API calls, and tries one refresh-token rotation on `401`. Success/error feedback uses TempData alerts, and API validation errors are shown with Bootstrap alerts and validation messages. Demo accounts created during local testing are not committed to the repository.
 
 Optional manual migration command:
 
@@ -289,6 +327,7 @@ src/
   VillaHub.Application/
   VillaHub.Infrastructure/
   VillaHub.API/
+  VillaHub.Web/
   VillaHub.UnitTests/
 ```
 
@@ -298,4 +337,5 @@ src/
 - `.gitignore` excludes `bin/`, `obj/`, `.vs/`, `.env`, `appsettings.Development.json`, uploads, test results, and local task notes.
 - Passwords are hashed with BCrypt; refresh tokens and OTP codes are stored as hashes with expiry; OTP attempts are limited.
 - Uploads accept only `.jpg`, `.jpeg`, `.png`, `.webp` up to 5 MB with server-generated GUID file names.
+- The Web client never stores tokens in browser JavaScript; tokens live in server-side Session behind an HttpOnly cookie, and Logout revokes the refresh token and clears the session.
 - Never commit `.env` or real credentials; use user-secrets or environment variables.
