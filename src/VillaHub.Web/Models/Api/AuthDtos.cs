@@ -20,6 +20,7 @@ public class RegisterResponse
     public Guid UserId { get; set; }
     public string Email { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
+    public string? DevelopmentHint { get; set; }
 }
 
 public class VerifyOtpRequest
@@ -31,6 +32,18 @@ public class VerifyOtpRequest
 public class ResendOtpRequest
 {
     public string Email { get; set; } = string.Empty;
+}
+
+public class ForgotPasswordRequest
+{
+    public string Email { get; set; } = string.Empty;
+}
+
+public class ResetPasswordRequest
+{
+    public string Email { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+    public string NewPassword { get; set; } = string.Empty;
 }
 
 public class RefreshTokenRequest

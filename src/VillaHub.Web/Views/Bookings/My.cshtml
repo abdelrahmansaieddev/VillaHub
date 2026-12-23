@@ -1,51 +1,78 @@
 @model BookingListViewModel
 @{
-    ViewData["Title"] = "My Bookings";
-    var statuses = new[] { "Pending", "Confirmed", "Rejected", "Cancelled", "Completed" };
+    ViewData["Title"] = "My bookings";
+    var statuses = new[] { "Pending", "Confirmed", "Completed", "Rejected", "Cancelled" };
+    var items = Model.Result.Items;
+    var pendingCount = items.Count(b => b.Status == "Pending");
+    var confirmedCount = items.Count(b => b.Status == "Confirmed");
+    var upcoming = items.Where(b => b.CheckIn >= DateTime.UtcNow.Date && b.Status is "Pending" or "Confirmed").OrderBy(b => b.CheckIn).FirstOrDefault();
+    var filterBase = new Dictionary<string, string?> { ["status"] = Model.Status };
 }
 
-@functions {
-    private static string StatusBadge(string status) => status switch
-    {
-        "Pending" => "bg-warning text-dark",
-        "Confirmed" => "bg-success",
-        "Completed" => "bg-primary",
-        "Rejected" => "bg-danger",
-        "Cancelled" => "bg-secondary",
-        _ => "bg-secondary"
-    };
-}
-
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="page-head">
     <div>
-        <h1 class="h3 mb-1">My Bookings</h1>
-        <p class="text-muted small mb-0">All prices below are calculated by the server.</p>
+        <span class="eyebrow">Guest dashboard</span>
+        <h1 class="dash-title">My bookings</h1>
+        <p class="dash-sub">Track requests, see confirmed stays and manage upcoming trips.</p>
     </div>
-    <form method="get" asp-controller="Bookings" asp-action="My" class="d-flex gap-2 align-items-center">
-        <label for="status" class="form-label mb-0 small text-muted">Status</label>
-        <select id="status" name="status" class="form-select form-select-sm">
-            <option value="" selected="@(string.IsNullOrEmpty(Model.Status))">All</option>
-            @foreach (var status in statuses)
-            {
-                <option value="@status" selected="@(string.Equals(Model.Status, status, StringComparison.OrdinalIgnoreCase))">@status</option>
-            }
-        </select>
-        <button type="submit" class="btn btn-sm btn-outline-primary">Filter</button>
-    </form>
+    <div class="page-head__actions">
+        <a class="btn btn-primary" asp-controller="Home" asp-action="Index">Find a villa</a>
+    </div>
 </div>
 
-@if (Model.Result.Items.Count == 0)
+<div class="stats-grid">
+    <div class="stat-card">
+        <span class="stat-card__label">All bookings</span>
+        <span class="stat-card__value">@Model.Result.TotalCount</span>
+        <span class="stat-card__hint">Across your account</span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-card__label">Pending requests</span>
+        <span class="stat-card__value">@pendingCount</span>
+        <span class="stat-card__hint">On this page</span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-card__label">Confirmed</span>
+        <span class="stat-card__value">@confirmedCount</span>
+        <span class="stat-card__hint">On this page</span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-card__label">Next stay</span>
+        <span class="stat-card__value" style="font-size:1.25rem;">@(upcoming is not null ? upcoming.CheckIn.ToString("MMM d") : "—")</span>
+        <span class="stat-card__hint">@(upcoming is not null ? upcoming.VillaTitle : "No upcoming stays yet")</span>
+    </div>
+</div>
+
+<nav class="filter-tabs" aria-label="Filter bookings by status">
+    <a class="filter-tab @(string.IsNullOrEmpty(Model.Status) ? "is-active" : "")" asp-controller="Bookings" asp-action="My">All</a>
+    @foreach (var status in statuses)
+    {
+        <a class="filter-tab @(string.Equals(Model.Status, status, StringComparison.OrdinalIgnoreCase) ? "is-active" : "")"
+           asp-controller="Bookings" asp-action="My" asp-route-status="@status">@status</a>
+    }
+</nav>
+
+@if (items.Count == 0)
 {
-    <div class="alert alert-info">
-        You have no bookings yet. <a asp-controller="Home" asp-action="Index" class="alert-link">Browse villas</a> to make your first booking.
+    <div class="empty-state">
+        <div class="empty-state__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M8 3v4M16 3v4M3 10h18" /><path d="M9 15h6" /></svg>
+        </div>
+        <h3>@(string.IsNullOrEmpty(Model.Status) ? "No bookings yet" : $"No {Model.Status.ToLowerInvariant()} bookings")</h3>
+        <p>
+            @(string.IsNullOrEmpty(Model.Status)
+                ? "When you request a villa, your booking will appear here so you can follow its status."
+                : "Try another status filter or browse more stays to plan your next trip.")
+        </p>
+        <a class="btn btn-primary" asp-controller="Home" asp-action="Index">Browse villas</a>
     </div>
 }
 else
 {
-    <div class="card border-0 shadow-sm">
+    <div class="table-card">
         <div class="table-responsive">
-            <table class="table table-hover mb-0 align-middle">
-                <thead class="table-light">
+            <table class="data-table">
+                <thead>
                     <tr>
                         <th>Villa</th>
                         <th>Stay</th>
@@ -53,34 +80,40 @@ else
                         <th>Guests</th>
                         <th>Total price</th>
                         <th>Status</th>
-                        <th class="text-end">Actions</th>
+                        <th class="cell-actions">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var booking in Model.Result.Items)
+                    @foreach (var booking in items)
                     {
                         <tr>
                             <td>
-                                <a asp-controller="Villas" asp-action="Details" asp-route-id="@booking.VillaId" class="fw-semibold text-decoration-none">@booking.VillaTitle</a>
+                                <a class="table-villa__name" asp-controller="Villas" asp-action="Details" asp-route-id="@booking.VillaId">@booking.VillaTitle</a>
+                                <span class="table-villa__city">Requested @booking.CreatedAt.ToString("MMM d, yyyy")</span>
                             </td>
-                            <td class="text-nowrap small">
-                                @booking.CheckIn.ToString("yyyy-MM-dd") <span class="text-muted">to</span> @booking.CheckOut.ToString("yyyy-MM-dd")
+                            <td>
+                                <span class="stay-dates">
+                                    <span>Check-in</span>
+                                    @booking.CheckIn.ToString("ddd, MMM d, yyyy")
+                                    <span>Check-out</span>
+                                    @booking.CheckOut.ToString("ddd, MMM d, yyyy")
+                                </span>
                             </td>
                             <td>@booking.Nights</td>
                             <td>@booking.GuestCount</td>
-                            <td class="fw-semibold text-success">@ApiUrlHelper.Money(booking.TotalPrice)</td>
-                            <td><span class="badge @StatusBadge(booking.Status)">@booking.Status</span></td>
-                            <td class="text-end">
+                            <td class="cell-price">@ApiUrlHelper.Money(booking.TotalPrice)</td>
+                            <td><span class="@UiHelper.StatusClass(booking.Status)">@booking.Status</span></td>
+                            <td class="cell-actions">
                                 @if (booking.Status is "Pending" or "Confirmed")
                                 {
-                                    <form asp-controller="Bookings" asp-action="Cancel" asp-route-id="@booking.Id" method="post" class="d-inline"
-                                          onsubmit="return confirm('Cancel this booking?');">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                                    <form asp-controller="Bookings" asp-action="Cancel" asp-route-id="@booking.Id" method="post"
+                                          data-confirm="Cancel this booking? This action cannot be undone.">
+                                        <button type="submit" class="btn btn-danger btn-sm">Cancel</button>
                                     </form>
                                 }
                                 else
                                 {
-                                    <span class="text-muted small">&mdash;</span>
+                                    <a class="btn btn-ghost btn-sm" asp-controller="Villas" asp-action="Details" asp-route-id="@booking.VillaId">View villa</a>
                                 }
                             </td>
                         </tr>
@@ -92,21 +125,13 @@ else
 
     @if (Model.Result.TotalPages > 1)
     {
-        <nav aria-label="My bookings pages" class="mt-4">
-            <ul class="pagination justify-content-center">
-                <li class="page-item @(Model.Result.Page <= 1 ? "disabled" : "")">
-                    <a class="page-link" asp-controller="Bookings" asp-action="My" asp-route-status="@Model.Status" asp-route-page="@(Model.Result.Page - 1)">Previous</a>
-                </li>
-                @for (var i = 1; i <= Model.Result.TotalPages; i++)
-                {
-                    <li class="page-item @(i == Model.Result.Page ? "active" : "")">
-                        <a class="page-link" asp-controller="Bookings" asp-action="My" asp-route-status="@Model.Status" asp-route-page="@i">@i</a>
-                    </li>
-                }
-                <li class="page-item @(Model.Result.Page >= Model.Result.TotalPages ? "disabled" : "")">
-                    <a class="page-link" asp-controller="Bookings" asp-action="My" asp-route-status="@Model.Status" asp-route-page="@(Model.Result.Page + 1)">Next</a>
-                </li>
-            </ul>
+        <nav class="pagination" aria-label="My bookings pages">
+            <a class="pagination__item @(Model.Result.Page <= 1 ? "is-disabled" : "")" asp-controller="Bookings" asp-action="My" asp-route-status="@Model.Status" asp-route-page="@(Model.Result.Page - 1)">Previous</a>
+            @for (var i = 1; i <= Model.Result.TotalPages; i++)
+            {
+                <a class="pagination__item @(i == Model.Result.Page ? "is-active" : "")" asp-controller="Bookings" asp-action="My" asp-route-status="@Model.Status" asp-route-page="@i">@i</a>
+            }
+            <a class="pagination__item @(Model.Result.Page >= Model.Result.TotalPages ? "is-disabled" : "")" asp-controller="Bookings" asp-action="My" asp-route-status="@Model.Status" asp-route-page="@(Model.Result.Page + 1)">Next</a>
         </nav>
     }
 }

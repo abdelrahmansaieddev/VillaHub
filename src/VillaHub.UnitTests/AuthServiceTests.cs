@@ -1,5 +1,6 @@
 using Moq;
 using VillaHub.Application.Common;
+using VillaHub.Application.Common.Email;
 using VillaHub.Application.DTOs.Auth;
 using VillaHub.Application.Interfaces;
 using VillaHub.Application.Services;
@@ -30,6 +31,14 @@ public class AuthServiceTests
         _jwtTokenService
             .Setup(j => j.GenerateAccessToken(It.IsAny<User>()))
             .Returns(new AccessTokenResult { Token = "access-token", ExpiresAtUtc = DateTime.UtcNow.AddMinutes(15) });
+        _emailService
+            .Setup(e => e.SendEmailAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(EmailSendResult.Success());
     }
 
     private AuthService CreateService() => new(
@@ -180,6 +189,100 @@ public class AuthServiceTests
         Assert.Equal(ResultStatus.Success, result.Status);
         Assert.True(otp.IsUsed);
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_EmailNotConfiguredInDevelopment_ReturnsDevHintWithCode()
+    {
+        User? addedUser = null;
+        string? capturedPlainText = null;
+        _users
+            .Setup(u => u.EmailExistsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        _users
+            .Setup(u => u.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()))
+            .Callback<User, CancellationToken>((user, _) => addedUser = user)
+            .Returns(Task.CompletedTask);
+        _passwordHasher
+            .Setup(h => h.Hash(It.IsAny<string>()))
+            .Returns("hashed");
+        _emailService
+            .Setup(e => e.SendEmailAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<string, string, string, string, CancellationToken>((_, _, _, plain, _) => capturedPlainText = plain)
+            .ReturnsAsync(EmailSendResult.DevelopmentFallback());
+
+        var result = await CreateService().RegisterAsync(new RegisterRequest
+        {
+            FullName = "Test User",
+            Email = "newuser@example.com",
+            Password = "Str0ng!Pass",
+            PhoneNumber = "+20 100 123 4567",
+            Role = "Customer"
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(addedUser);
+        Assert.NotNull(result.Data!.DevelopmentHint);
+        var match = System.Text.RegularExpressions.Regex.Match(result.Data.DevelopmentHint!, @"\b\d{6}\b");
+        Assert.True(match.Success);
+        Assert.Contains(match.Value, capturedPlainText!);
+        Assert.Contains("development", result.Data.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_EmailSent_DoesNotExposeDevelopmentHint()
+    {
+        _users
+            .Setup(u => u.EmailExistsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        _users
+            .Setup(u => u.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _passwordHasher
+            .Setup(h => h.Hash(It.IsAny<string>()))
+            .Returns("hashed");
+
+        var result = await CreateService().RegisterAsync(new RegisterRequest
+        {
+            FullName = "Test User",
+            Email = "newuser@example.com",
+            Password = "Str0ng!Pass",
+            Role = "Owner"
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Data!.DevelopmentHint);
+        Assert.Contains("sent to your email", result.Data.Message);
+    }
+
+    [Fact]
+    public async Task LoginAsync_UnverifiedEmail_ReturnsNotVerifiedError()
+    {
+        var user = NewUser();
+        _users
+            .Setup(u => u.GetByEmailAsync(user.Email, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+        _passwordHasher
+            .Setup(h => h.Verify("Password1!", user.PasswordHash))
+            .Returns(true);
+        _otpCodes
+            .Setup(o => o.HasVerifiedOtpAsync(user.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var result = await CreateService().LoginAsync(new LoginRequest
+        {
+            Email = user.Email,
+            Password = "Password1!"
+        });
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ResultStatus.Unauthorized, result.Status);
+        Assert.Contains("not verified", result.Message!, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

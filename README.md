@@ -5,11 +5,14 @@ Built with ASP.NET Core 8, EF Core, SQL Server, JWT authentication, OTP verifica
 
 ## Features
 
-- **Authentication:** register (Customer/Owner only), email verification with OTP, resend OTP, login, refresh-token rotation, logout, forgot/reset password. Blocked users get 403.
+- **Authentication:** register (Customer/Owner only), email verification with a 6-digit OTP, resend OTP (60-second Web cooldown), login, refresh-token rotation, logout, forgot/reset password. Blocked users get 403.
+- **Real email delivery:** `SmtpEmailService` (MailKit) sends branded HTML + plain-text emails for OTP verification, password reset, booking confirmed, and booking rejected. In Development without SMTP it falls back to console logging and a development-only code hint; in Production without SMTP it fails loudly in the logs and never exposes codes.
+- **Strict two-layer validation:** FluentValidation in the API and DataAnnotations + jQuery unobtrusive validation in the Web client enforce strict email, strong-password rules, phone format, and full-name rules. The Web app also shows a live password-strength meter and checklist on Register and Reset Password.
+- **Polished Web UI:** custom responsive design system (no default Bootstrap styling), home hero with search, villa cards with real Unsplash photos/prices/ratings, gallery + amenity icons + reviews + sticky booking card with live pricing, split-screen auth pages, OTP keypad, and customer/owner dashboards with status badges.
 - **Users:** view and update own profile.
 - **Villas:** public search (city, price range, guests, sorting, pagination), public details with rating stats, Owner/Admin create, update, soft-delete, and image management (jpg/png/webp, max 5 MB, one main image).
 - **Amenities:** public list used when creating villas.
-- **Bookings:** customers create bookings (price calculated on the server), view their bookings, and cancel; owners list bookings for their villas and confirm/reject/cancel; admin can view any booking. Double-booking is blocked at creation and again at owner confirmation.
+- **Bookings:** customers create bookings (price calculated on the server), view their bookings, and cancel; owners list bookings for their villas and confirm/reject/cancel; admin can view any booking. Double-booking is blocked at creation and again at owner confirmation. Owners confirming/rejecting trigger best-effort guest emails.
 - **Favorites:** customers add, remove, and list their favorite villas. Adding twice is idempotent.
 - **Reviews:** one review per eligible booking, public paginated reviews per villa, average rating and review count included in villa details/search.
 - **Admin:** search/filter/paginate users, block/unblock users, list all bookings with status filter, dashboard stats (users, villas, bookings by status, total revenue).
@@ -20,11 +23,11 @@ Built with ASP.NET Core 8, EF Core, SQL Server, JWT authentication, OTP verifica
 | Project | Responsibility |
 | --- | --- |
 | `src/VillaHub.Domain` | Entities, enums, base types. No EF Core or external packages. |
-| `src/VillaHub.Application` | DTOs, interfaces, services (business rules), FluentValidation validators, mappings, result types. No DbContext or SQL. |
-| `src/VillaHub.Infrastructure` | EF Core `AppDbContext`, Fluent API configurations, migrations, repositories, unit of work, JWT token service, BCrypt hashing, email stub, local file storage, admin seeder. |
+| `src/VillaHub.Application` | DTOs, interfaces, services (business rules), FluentValidation validators, shared validation rules, email templates, mappings, result types. No DbContext or SQL. |
+| `src/VillaHub.Infrastructure` | EF Core `AppDbContext`, Fluent API configurations, migrations, repositories, unit of work, JWT token service, BCrypt hashing, SMTP email via MailKit + development log fallback, local file storage, admin seeder, Development-only demo data seeder. |
 | `src/VillaHub.API` | Controllers, `Program.cs`, middleware, Swagger, configuration. Thin layer only. |
-| `src/VillaHub.Web` | ASP.NET Core MVC web client. Calls the API over HTTP with `HttpClient`, stores JWT access/refresh tokens in Session, and has no DbContext or project reference to Domain/Infrastructure. |
-| `src/VillaHub.UnitTests` | xUnit + Moq + EF Core InMemory tests for business rules. |
+| `src/VillaHub.Web` | ASP.NET Core MVC web client. Calls the API over HTTP with `HttpClient`, stores JWT access/refresh tokens in Session, uses a custom responsive CSS design system and client-side validation, and has no DbContext or project reference to Domain/Infrastructure. |
+| `src/VillaHub.UnitTests` | xUnit + Moq + EF Core InMemory tests for business rules, validation rules, email fallback hints, and unverified-login behavior. |
 
 Dependencies point inward: `API -> Application, Infrastructure`; `Infrastructure -> Application`; `Application -> Domain`; `Domain` depends on nothing. The Web client talks to the API only over HTTP (`ApiSettings:BaseUrl`) and has no project references to the API or other backend projects.
 
@@ -33,10 +36,12 @@ Dependencies point inward: `API -> Application, Infrastructure`; `Infrastructure
 - .NET 8, ASP.NET Core Web API
 - Entity Framework Core 8 + SQL Server
 - FluentValidation
+- MailKit `4.18.2` for SMTP email delivery (explicitly approved dependency for real email)
 - BCrypt.Net-Next for password hashing, SHA-256 for OTP/refresh token hashes
 - JWT Bearer authentication (`Microsoft.AspNetCore.Authentication.JwtBearer`)
 - Swashbuckle / Swagger UI
-- ASP.NET Core MVC web client, Bootstrap 5, server-side `HttpClient`, Session
+- ASP.NET Core MVC web client, custom responsive CSS design system, server-side `HttpClient`, Session
+- jQuery unobtrusive validation for client-side DataAnnotations checks (no Bootstrap UI dependency in the redesigned views)
 - xUnit, Moq, EF Core InMemory
 - Docker multi-stage build + Docker Compose (API + SQL Server 2022)
 
@@ -67,7 +72,7 @@ Prerequisites: .NET 8 SDK and SQL Server (LocalDB/Express/full).
    dotnet user-secrets set "Admin:Password" "<strong-admin-password>" --project src/VillaHub.API
    ```
 
-   `appsettings.json` contains placeholders only for `Jwt:Key`, `Admin:*`, and `Smtp:*`. The default `ConnectionStrings:DefaultConnection` uses local SQL Server with Windows authentication (`Trusted_Connection=True`, no password). Override it with user-secrets or an environment variable if needed:
+   To send real emails, also set the `EmailSettings:*` secrets (see [Email delivery (SMTP)](#email-delivery-smtp) below). `appsettings.json` contains empty placeholders only for `EmailSettings:*` and placeholder values for `Jwt:Key` and `Admin:*`; never commit real credentials. The default `ConnectionStrings:DefaultConnection` uses local SQL Server with Windows authentication (`Trusted_Connection=True`, no password). Override it with user-secrets or an environment variable if needed:
 
    ```powershell
    dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost;Database=VillaHubDb;Trusted_Connection=True;TrustServerCertificate=True" --project src/VillaHub.API
@@ -79,7 +84,12 @@ Prerequisites: .NET 8 SDK and SQL Server (LocalDB/Express/full).
    dotnet run --project src/VillaHub.API --launch-profile VillaHub.API
    ```
 
-   On startup the API applies pending EF migrations and seeds the admin user if `Admin:Email` and `Admin:Password` are set to non-placeholder values.
+   On startup the API applies pending EF migrations and seeds the admin user if `Admin:Email` and `Admin:Password` are set to non-placeholder values. In **Development only**, `DemoDataSeeder` also ensures 12 amenities and 6 polished demo villas (with Unsplash photos and sample reviews/bookings) exist. It is additive and idempotent: each demo villa is skipped when its title already exists, and an earlier random password for an existing demo account is upgraded to the documented Development password. No EF migration is required for the demo data.
+
+   Development demo accounts are created as verified accounts, all with the password `DemoPass1!`:
+
+   - Owner: `owner.demo@villahub.demo`
+   - Customers: `omar.demo@villahub.demo`, `sara.demo@villahub.demo`
 
 4. Open Swagger: <https://localhost:53479/swagger> — health check: <https://localhost:53479/api/health>.
    Use the HTTPS URL; the HTTP endpoint redirects.

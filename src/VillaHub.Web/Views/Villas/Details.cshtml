@@ -2,269 +2,307 @@
 @{
     ViewData["Title"] = Model.Villa.Title;
     var villa = Model.Villa;
-    var images = villa.Images
+    var orderedImages = villa.Images
         .OrderByDescending(i => i.IsCover)
         .ThenBy(i => i.SortOrder)
         .ToList();
-    var cover = ApiUrlHelper.Resolve(ApiOptions.Value.BaseUrl, images.FirstOrDefault()?.ImageUrl);
+    var gallery = new List<string>();
+    foreach (var image in orderedImages)
+    {
+        var resolved = ApiUrlHelper.Resolve(ApiOptions.Value.BaseUrl, image.ImageUrl);
+        if (!string.IsNullOrWhiteSpace(resolved))
+        {
+            gallery.Add(resolved);
+        }
+    }
+    var cover = gallery.FirstOrDefault();
     var isAuthenticated = !string.IsNullOrWhiteSpace(Context.Session.GetString(SessionKeys.AccessToken));
     var role = Context.Session.GetString(SessionKeys.UserRole);
-    var returnUrl = Url.Action("Details", "Villas", new { id = villa.Id });
+    var checkInValue = Model.Booking.CheckIn?.ToString("yyyy-MM-dd");
+    var checkOutValue = Model.Booking.CheckOut?.ToString("yyyy-MM-dd");
+    var returnUrl = Url.Action("Details", "Villas", new { id = villa.Id, checkIn = checkInValue, checkOut = checkOutValue });
     var reviews = Model.Reviews;
+    var maxGuests = Math.Max(1, villa.MaxGuests);
+    var minCheckIn = DateTime.UtcNow.Date.AddDays(1);
+    var minCheckOut = (Model.Booking.CheckIn ?? minCheckIn).Date.AddDays(1);
+    if (minCheckOut < minCheckIn.AddDays(1))
+    {
+        minCheckOut = minCheckIn.AddDays(1);
+    }
 }
 
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Home</a></li>
-        <li class="breadcrumb-item active" aria-current="page">@villa.Title</li>
+<nav aria-label="Breadcrumb">
+    <ol class="crumbs">
+        <li><a asp-controller="Home" asp-action="Index">Explore stays</a></li>
+        <li><a asp-controller="Home" asp-action="Index" asp-route-city="@villa.City">@villa.City</a></li>
+        <li aria-current="page">@villa.Title</li>
     </ol>
 </nav>
 
-<div class="row g-4">
-    <div class="col-lg-8">
-        <div class="mb-3">
-            @if (cover is not null)
-            {
-                <img src="@cover" alt="@villa.Title" class="detail-cover" />
-            }
-            else
-            {
-                <div class="detail-placeholder villa-placeholder"><span>VillaHub</span></div>
-            }
-        </div>
-
-        @if (images.Count > 1)
-        {
-            <div class="row g-2 mb-4">
-                @foreach (var image in images)
+<div class="detail-layout">
+    <div>
+        <div class="gallery" data-gallery>
+            <div class="gallery__main">
+                @if (cover is not null)
                 {
-                    var imageUrl = ApiUrlHelper.Resolve(ApiOptions.Value.BaseUrl, image.ImageUrl);
-                    <div class="col-3 col-md-2">
-                        <img src="@imageUrl" alt="@villa.Title image" class="villa-thumb" loading="lazy" />
-                    </div>
-                }
-            </div>
-        }
-
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body">
-                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
-                    <div>
-                        <h1 class="h3 mb-1">@villa.Title</h1>
-                        <p class="text-muted mb-0">@villa.Address, @villa.City</p>
-                    </div>
-                    <div class="text-end">
-                        <div class="fs-4 fw-bold text-success">@ApiUrlHelper.Money(villa.PricePerNight)</div>
-                        <div class="small text-muted">per night</div>
-                    </div>
-                </div>
-
-                <div class="mb-3">
-                    @if (villa.AverageRating.HasValue)
-                    {
-                        <span class="text-warning fs-5">&#9733;</span>
-                        <strong>@villa.AverageRating.Value.ToString("0.0")</strong>
-                        <span class="text-muted">(@villa.ReviewCount review@(villa.ReviewCount == 1 ? "" : "s"))</span>
-                    }
-                    else
-                    {
-                        <span class="text-muted">No reviews yet</span>
-                    }
-                </div>
-
-                <div class="d-flex flex-wrap gap-2 mb-3">
-                    <span class="badge bg-light text-dark border">@villa.Bedrooms bed@(villa.Bedrooms == 1 ? "" : "s")</span>
-                    <span class="badge bg-light text-dark border">@villa.Bathrooms bath@(villa.Bathrooms == 1 ? "" : "s")</span>
-                    <span class="badge bg-light text-dark border">Up to @villa.MaxGuests guest@(villa.MaxGuests == 1 ? "" : "s")</span>
-                </div>
-
-                <h2 class="h5">Description</h2>
-                <p class="mb-0" style="white-space: pre-line;">@villa.Description</p>
-            </div>
-        </div>
-
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body">
-                <h2 class="h5 mb-3">Amenities</h2>
-                @if (villa.Amenities.Count == 0)
-                {
-                    <p class="text-muted mb-0">No amenities listed.</p>
+                    <img src="@cover" alt="@villa.Title in @villa.City" data-gallery-main />
                 }
                 else
                 {
-                    <div class="d-flex flex-wrap gap-2">
+                    <div class="media-placeholder"><span>VillaHub</span></div>
+                }
+                @if (gallery.Count > 1)
+                {
+                    <span class="gallery__count" data-gallery-count>1 / @gallery.Count</span>
+                }
+            </div>
+            @if (gallery.Count > 1)
+            {
+                <div class="gallery__thumbs">
+                    @for (var i = 0; i < gallery.Count; i++)
+                    {
+                        <button type="button" class="gallery__thumb @(i == 0 ? "is-active" : "")"
+                                data-gallery-thumb data-src="@gallery[i]" data-alt="@villa.Title photo @(i + 1)"
+                                aria-label="Show photo @(i + 1) of @gallery.Count" aria-current="@(i == 0 ? "true" : null)">
+                            <img src="@gallery[i]" alt="" />
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        <section class="panel">
+            <div class="panel__body">
+                <div class="detail-header">
+                    <div>
+                        <h1 class="detail-title">@villa.Title</h1>
+                        <p class="detail-location">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" /></svg>
+                            @villa.Address, @villa.City
+                        </p>
+                    </div>
+                    <div class="rating-row" aria-label="Guest rating">
+                        @if (villa.AverageRating.HasValue)
+                        {
+                            <span class="stars" aria-hidden="true">&#9733;</span>
+                            <strong>@villa.AverageRating.Value.ToString("0.0")</strong>
+                            <span>(@villa.ReviewCount review@(villa.ReviewCount == 1 ? "" : "s"))</span>
+                        }
+                        else
+                        {
+                            <span>New listing — be the first to review</span>
+                        }
+                    </div>
+                </div>
+
+                <div class="facts">
+                    <div class="fact">
+                        <span class="fact__icon">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7M3 15h18M7 9V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2" /></svg>
+                        </span>
+                        <span>
+                            <span class="fact__label">Bedrooms</span>
+                            <span class="fact__value">@villa.Bedrooms bed@(villa.Bedrooms == 1 ? "" : "s")</span>
+                        </span>
+                    </div>
+                    <div class="fact">
+                        <span class="fact__icon">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-3ZM7 12V6a2 2 0 0 1 4 0M7 19v2M17 19v2" /></svg>
+                        </span>
+                        <span>
+                            <span class="fact__label">Bathrooms</span>
+                            <span class="fact__value">@villa.Bathrooms bath@(villa.Bathrooms == 1 ? "" : "s")</span>
+                        </span>
+                    </div>
+                    <div class="fact">
+                        <span class="fact__icon">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+                        </span>
+                        <span>
+                            <span class="fact__label">Guests</span>
+                            <span class="fact__value">Up to @villa.MaxGuests</span>
+                        </span>
+                    </div>
+                    <div class="fact">
+                        <span class="fact__icon">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z" /><path d="m9 12 2 2 4-4" /></svg>
+                        </span>
+                        <span>
+                            <span class="fact__label">Stay type</span>
+                            <span class="fact__value">Entire villa</span>
+                        </span>
+                    </div>
+                </div>
+
+                <h2 class="panel-title">About this stay</h2>
+                <p class="prose">@villa.Description</p>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel__body">
+                <h2 class="panel-title">Amenities</h2>
+                @if (villa.Amenities.Count == 0)
+                {
+                    <p class="muted" style="margin:0;">The owner hasn't listed amenities yet.</p>
+                }
+                else
+                {
+                    <div class="amenities-grid">
                         @foreach (var amenity in villa.Amenities)
                         {
-                            <span class="badge bg-primary-subtle text-primary-emphasis fs-6 fw-normal px-3 py-2">@amenity.Name</span>
+                            <div class="amenity">
+                                <span class="amenity__icon">@Html.Raw(UiHelper.AmenityIcon(amenity.Name))</span>
+                                <span>@amenity.Name</span>
+                            </div>
                         }
                     </div>
                 }
             </div>
-        </div>
+        </section>
 
-        <div class="card border-0 shadow-sm">
-            <div class="card-body">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <h2 class="h5 mb-0">Guest reviews</h2>
+        <section class="panel" id="reviews">
+            <div class="panel__body">
+                <div class="reviews-head">
+                    <h2 class="panel-title">Guest reviews</h2>
                     @if (reviews.AverageRating.HasValue)
                     {
-                        <span class="text-muted small">
-                            <span class="text-warning">&#9733;</span> @reviews.AverageRating.Value.ToString("0.0") / 5
-                            (@reviews.ReviewCount review@(reviews.ReviewCount == 1 ? "" : "s"))
+                        <span class="rating-row">
+                            <span class="stars" aria-hidden="true">&#9733;</span>
+                            <strong>@reviews.AverageRating.Value.ToString("0.0")</strong>
+                            <span>/ 5 · @reviews.ReviewCount review@(reviews.ReviewCount == 1 ? "" : "s")</span>
                         </span>
                     }
                 </div>
 
                 @if (reviews.Items.Count == 0)
                 {
-                    <p class="text-muted mb-0">No reviews yet.</p>
+                    <div class="empty-state" style="padding: 36px 20px;">
+                        <h3 style="font-size:1.15rem;">No reviews yet</h3>
+                        <p style="margin-bottom:0;">Reviews come from guests after their stay. Be the first to share your experience.</p>
+                    </div>
                 }
                 else
                 {
-                    <div class="d-flex flex-column gap-3">
+                    <div>
                         @foreach (var review in reviews.Items)
                         {
-                            var stars = new string('\u2605', Math.Clamp(review.Rating, 0, 5)) + new string('\u2606', 5 - Math.Clamp(review.Rating, 0, 5));
-                            <div class="card review-card bg-light">
-                                <div class="card-body py-3">
-                                    <div class="d-flex flex-wrap justify-content-between gap-2 mb-1">
+                            var filled = Math.Clamp(review.Rating, 0, 5);
+                            var stars = new string('\u2605', filled) + new string('\u2606', 5 - filled);
+                            <article class="review">
+                                <div class="review__head">
+                                    <span class="review__avatar" aria-hidden="true">@UiHelper.Initials(review.CustomerName)</span>
+                                    <div class="review__meta">
                                         <strong>@review.CustomerName</strong>
-                                        <span class="small text-muted">@review.CreatedAt.ToString("MMM d, yyyy")</span>
+                                        <small>@review.CreatedAt.ToString("MMM d, yyyy")</small>
                                     </div>
-                                    <div class="text-warning mb-1" aria-label="@review.Rating out of 5 stars">@stars</div>
-                                    @if (!string.IsNullOrWhiteSpace(review.Comment))
-                                    {
-                                        <p class="mb-0">@review.Comment</p>
-                                    }
+                                    <span class="stars" aria-label="@review.Rating out of 5 stars">@stars</span>
                                 </div>
-                            </div>
+                                @if (!string.IsNullOrWhiteSpace(review.Comment))
+                                {
+                                    <p class="review__text">@review.Comment</p>
+                                }
+                            </article>
                         }
                     </div>
 
                     @if (reviews.TotalPages > 1)
                     {
-                        <nav aria-label="Review pages" class="mt-3">
-                            <ul class="pagination pagination-sm justify-content-center mb-0">
-                                <li class="page-item @(reviews.Page <= 1 ? "disabled" : "")">
-                                    <a class="page-link" asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id" asp-route-reviewPage="@(reviews.Page - 1)">Previous</a>
-                                </li>
-                                @for (var i = 1; i <= reviews.TotalPages; i++)
-                                {
-                                    <li class="page-item @(i == reviews.Page ? "active" : "")">
-                                        <a class="page-link" asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id" asp-route-reviewPage="@i">@i</a>
-                                    </li>
-                                }
-                                <li class="page-item @(reviews.Page >= reviews.TotalPages ? "disabled" : "")">
-                                    <a class="page-link" asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id" asp-route-reviewPage="@(reviews.Page + 1)">Next</a>
-                                </li>
-                            </ul>
+                        <nav class="pagination" aria-label="Review pages">
+                            <a class="pagination__item @(reviews.Page <= 1 ? "is-disabled" : "")"
+                               asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id"
+                               asp-route-reviewPage="@(reviews.Page - 1)" asp-route-checkIn="@checkInValue" asp-route-checkOut="@checkOutValue">Previous</a>
+                            @for (var i = 1; i <= reviews.TotalPages; i++)
+                            {
+                                <a class="pagination__item @(i == reviews.Page ? "is-active" : "")"
+                                   asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id"
+                                   asp-route-reviewPage="@i" asp-route-checkIn="@checkInValue" asp-route-checkOut="@checkOutValue">@i</a>
+                            }
+                            <a class="pagination__item @(reviews.Page >= reviews.TotalPages ? "is-disabled" : "")"
+                               asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id"
+                               asp-route-reviewPage="@(reviews.Page + 1)" asp-route-checkIn="@checkInValue" asp-route-checkOut="@checkOutValue">Next</a>
                         </nav>
                     }
                 }
             </div>
-        </div>
+        </section>
     </div>
 
-    <div class="col-lg-4">
-        <div class="card booking-card shadow-sm">
-            <div class="card-body">
-                <h2 class="h5 mb-3">Book this villa</h2>
-                <div class="mb-3">
-                    <span class="fs-4 fw-bold text-success">@ApiUrlHelper.Money(villa.PricePerNight)</span>
-                    <span class="text-muted">/ night</span>
+    <aside class="booking-column">
+        <div class="booking-card">
+            <div class="booking-card__top">
+                <div class="booking-card__price">
+                    <strong>@ApiUrlHelper.Money(villa.PricePerNight)</strong>
+                    <span>/ night</span>
                 </div>
-
-                @if (!isAuthenticated)
+                @if (villa.AverageRating.HasValue)
                 {
-                    <div class="alert alert-info small mb-0">
-                        Please <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@returnUrl" class="alert-link">login</a>
-                        as a customer to book this villa.
-                    </div>
-                }
-                else if (role != "Customer")
-                {
-                    <div class="alert alert-secondary small mb-0">
-                        Only customer accounts can create bookings.
-                    </div>
-                }
-                else
-                {
-                    <form asp-controller="Bookings" asp-action="Create" method="post" id="bookingForm">
-                        <input type="hidden" asp-for="Booking.VillaId" />
-                        <div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
-
-                        <div class="mb-3">
-                            <label asp-for="Booking.CheckIn" class="form-label"></label>
-                            <input asp-for="Booking.CheckIn" type="date" asp-format="{0:yyyy-MM-dd}" class="form-control"
-                                   min="@DateTime.UtcNow.Date.AddDays(1).ToString("yyyy-MM-dd")" />
-                            <span asp-validation-for="Booking.CheckIn" class="text-danger small"></span>
-                        </div>
-                        <div class="mb-3">
-                            <label asp-for="Booking.CheckOut" class="form-label"></label>
-                            <input asp-for="Booking.CheckOut" type="date" asp-format="{0:yyyy-MM-dd}" class="form-control"
-                                   min="@DateTime.UtcNow.Date.AddDays(2).ToString("yyyy-MM-dd")" />
-                            <span asp-validation-for="Booking.CheckOut" class="text-danger small"></span>
-                        </div>
-                        <div class="mb-3">
-                            <label asp-for="Booking.GuestCount" class="form-label"></label>
-                            <input asp-for="Booking.GuestCount" type="number" min="1" max="@villa.MaxGuests" class="form-control" />
-                            <span asp-validation-for="Booking.GuestCount" class="text-danger small"></span>
-                            <div class="form-text">Maximum @villa.MaxGuests guest@(villa.MaxGuests == 1 ? "" : "s").</div>
-                        </div>
-
-                        <div class="alert alert-light border small mb-3" id="pricePreview" data-price="@villa.PricePerNight.ToString(CultureInfo.InvariantCulture)">
-                            Estimated total: <strong id="estimatedTotal">$0.00</strong><br />
-                            <span class="text-muted">Final price is calculated by the server from nights &times; price per night.</span>
-                        </div>
-
-                        <button type="submit" class="btn btn-primary w-100">Request Booking</button>
-                    </form>
+                    <span class="booking-card__rating"><span aria-hidden="true">&#9733;</span> @villa.AverageRating.Value.ToString("0.0")</span>
                 }
             </div>
+
+            @if (!isAuthenticated)
+            {
+                <div class="booking-cta">
+                    <p>Sign in with a guest account to request this villa.</p>
+                    <a class="btn btn-primary btn-block" asp-controller="Account" asp-action="Login" asp-route-returnUrl="@returnUrl">Sign in to book</a>
+                </div>
+                <p class="booking-card__note">New to VillaHub? <a asp-controller="Account" asp-action="Register">Create a free account</a>.</p>
+            }
+            else if (role != "Customer")
+            {
+                <div class="booking-cta booking-cta--muted">
+                    <p>Only guest accounts can request bookings. You're signed in as @role.</p>
+                    <a class="btn btn-outline btn-sm btn-block" asp-controller="Home" asp-action="Index">Explore other stays</a>
+                </div>
+            }
+            else
+            {
+                <h2>Request your stay</h2>
+                <form asp-controller="Bookings" asp-action="Create" method="post" id="bookingForm">
+                    <input type="hidden" asp-for="Booking.VillaId" />
+                    <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+                    <div class="field">
+                        <label asp-for="Booking.CheckIn" class="form-label"></label>
+                        <input asp-for="Booking.CheckIn" type="date" asp-format="{0:yyyy-MM-dd}" class="form-control"
+                               min="@minCheckIn.ToString("yyyy-MM-dd")" />
+                        <span asp-validation-for="Booking.CheckIn" class="field-error"></span>
+                    </div>
+
+                    <div class="field">
+                        <label asp-for="Booking.CheckOut" class="form-label"></label>
+                        <input asp-for="Booking.CheckOut" type="date" asp-format="{0:yyyy-MM-dd}" class="form-control"
+                               min="@minCheckOut.ToString("yyyy-MM-dd")" />
+                        <span asp-validation-for="Booking.CheckOut" class="field-error"></span>
+                    </div>
+
+                    <div class="field">
+                        <label asp-for="Booking.GuestCount" class="form-label"></label>
+                        <input asp-for="Booking.GuestCount" type="number" min="1" max="@maxGuests" class="form-control" />
+                        <span asp-validation-for="Booking.GuestCount" class="field-error"></span>
+                        <span class="field-hint">Maximum @villa.MaxGuests guest@(villa.MaxGuests == 1 ? "" : "s").</span>
+                    </div>
+
+                    <div class="price-breakdown" id="pricePreview" data-price="@villa.PricePerNight.ToString(CultureInfo.InvariantCulture)" data-price-breakdown>
+                        <div class="price-row">
+                            <span>@ApiUrlHelper.Money(villa.PricePerNight) × <span data-estimated-nights>Select dates</span></span>
+                            <strong data-nightly-total>@ApiUrlHelper.Money(villa.PricePerNight * 2)</strong>
+                        </div>
+                        <div class="price-row price-row--total">
+                            <span>Estimated total</span>
+                            <strong data-estimated-total id="estimatedTotal">@ApiUrlHelper.Money(villa.PricePerNight * 2)</strong>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-lg btn-block">Request booking</button>
+                </form>
+                <p class="booking-card__note">No payment is taken now. The owner reviews your request and the final price is confirmed by the server.</p>
+            }
         </div>
-    </div>
+    </aside>
 </div>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    <script>
-        (function () {
-            var form = document.getElementById('bookingForm');
-            if (!form) {
-                return;
-            }
-
-            var priceBox = document.getElementById('pricePreview');
-            var price = parseFloat(priceBox ? priceBox.getAttribute('data-price') : '0') || 0;
-            var checkIn = document.getElementById('Booking_CheckIn');
-            var checkOut = document.getElementById('Booking_CheckOut');
-            var total = document.getElementById('estimatedTotal');
-
-            function updateEstimate() {
-                if (!total || !checkIn || !checkOut || !checkIn.value || !checkOut.value) {
-                    if (total) {
-                        total.textContent = '$0.00';
-                    }
-                    return;
-                }
-
-                var start = new Date(checkIn.value + 'T00:00:00');
-                var end = new Date(checkOut.value + 'T00:00:00');
-                var nights = Math.round((end - start) / 86400000);
-                if (nights > 0) {
-                    total.textContent = '$' + (nights * price).toFixed(2) + ' (' + nights + ' night' + (nights === 1 ? '' : 's') + ')';
-                } else {
-                    total.textContent = '$0.00';
-                }
-            }
-
-            if (checkIn) {
-                checkIn.addEventListener('change', updateEstimate);
-            }
-            if (checkOut) {
-                checkOut.addEventListener('change', updateEstimate);
-            }
-            updateEstimate();
-        })();
-    </script>
 }

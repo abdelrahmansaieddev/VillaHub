@@ -32,6 +32,13 @@ services:
       Jwt__ExpiryMinutes: "${JWT_EXPIRY_MINUTES:-15}"
       Admin__Email: "${ADMIN_EMAIL:-}"
       Admin__Password: "${ADMIN_PASSWORD:-}"
+      EmailSettings__Host: "${EMAIL_HOST:-}"
+      EmailSettings__Port: "${EMAIL_PORT:-587}"
+      EmailSettings__UseSsl: "${EMAIL_USE_SSL:-true}"
+      EmailSettings__Username: "${EMAIL_USERNAME:-}"
+      EmailSettings__Password: "${EMAIL_PASSWORD:-}"
+      EmailSettings__FromEmail: "${EMAIL_FROM_EMAIL:-}"
+      EmailSettings__FromName: "${EMAIL_FROM_NAME:-VillaHub}"
       FileStorage__RootPath: "/app/wwwroot/uploads/villas"
     ports:
       - "8080:8080"

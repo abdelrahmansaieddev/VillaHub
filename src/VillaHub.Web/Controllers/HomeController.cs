@@ -26,7 +26,6 @@ public class HomeController : WebControllerBase
         var response = await _villas.SearchAsync(query, cancellationToken);
         if (!response.Success || response.Data is null)
         {
-            AddApiErrors(response);
             TempData["Error"] = ErrorText(response);
         }
 

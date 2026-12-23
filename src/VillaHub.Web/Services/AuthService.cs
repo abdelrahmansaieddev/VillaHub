@@ -26,6 +26,12 @@ public class AuthService : BaseService
     public Task<ApiResponse<string>> ResendOtpAsync(ResendOtpRequest request, CancellationToken cancellationToken = default) =>
         PostAnonymousAsync<string>("/api/auth/resend-otp", request, cancellationToken);
 
+    public Task<ApiResponse<string>> ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default) =>
+        PostAnonymousAsync<string>("/api/auth/forgot-password", request, cancellationToken);
+
+    public Task<ApiResponse<string>> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default) =>
+        PostAnonymousAsync<string>("/api/auth/reset-password", request, cancellationToken);
+
     public async Task<ApiResponse<string>> LogoutAsync(CancellationToken cancellationToken = default)
     {
         var refreshToken = GetSessionValue(SessionKeys.RefreshToken);

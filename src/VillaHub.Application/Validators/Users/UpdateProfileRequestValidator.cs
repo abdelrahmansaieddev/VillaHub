@@ -1,5 +1,6 @@
 using FluentValidation;
 using VillaHub.Application.DTOs.Users;
+using VillaHub.Application.Validators.Common;
 
 namespace VillaHub.Application.Validators.Users;
 
@@ -8,10 +9,14 @@ public class UpdateProfileRequestValidator : AbstractValidator<UpdateProfileRequ
     public UpdateProfileRequestValidator()
     {
         RuleFor(x => x.FullName)
-            .NotEmpty().WithMessage("Full name is required.")
-            .MaximumLength(200).WithMessage("Full name must not exceed 200 characters.");
+            .ValidFullName();
 
-        RuleFor(x => x.PhoneNumber)
-            .MaximumLength(30).WithMessage("Phone number must not exceed 30 characters.");
+        When(x => !string.IsNullOrWhiteSpace(x.PhoneNumber), () =>
+        {
+            RuleFor(x => x.PhoneNumber!)
+                .MaximumLength(30).WithMessage("Phone number must not exceed 30 characters.")
+                .Matches(ValidationRules.PhonePattern)
+                .WithMessage("Phone number format is invalid. Use digits, spaces, +, -, or parentheses (7-20 characters).");
+        });
     }
 }

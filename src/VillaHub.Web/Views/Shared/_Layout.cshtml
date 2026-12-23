@@ -1,7 +1,10 @@
 ﻿@{
     var isAuthenticated = !string.IsNullOrWhiteSpace(Context.Session.GetString(SessionKeys.AccessToken));
-    var userName = Context.Session.GetString(SessionKeys.UserName);
-    var userRole = Context.Session.GetString(SessionKeys.UserRole);
+    var userName = Context.Session.GetString(SessionKeys.UserName) ?? string.Empty;
+    var userRole = Context.Session.GetString(SessionKeys.UserRole) ?? string.Empty;
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+    var fullWidth = ViewData["FullWidth"] as bool? == true;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -9,96 +12,144 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - VillaHub</title>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
-<body>
-    <header>
-        <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm mb-4">
-            <div class="container">
-                <a class="navbar-brand fw-bold" asp-area="" asp-controller="Home" asp-action="Index">VillaHub</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="collapse navbar-collapse" id="mainNav">
-                    <ul class="navbar-nav me-auto">
-                        <li class="nav-item">
-                            <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        @if (isAuthenticated && userRole == "Customer")
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link" asp-controller="Bookings" asp-action="My">My Bookings</a>
-                            </li>
-                        }
-                        @if (isAuthenticated && userRole == "Owner")
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link" asp-controller="Owner" asp-action="Villas">My Villas</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" asp-controller="Owner" asp-action="Bookings">Owner Bookings</a>
-                            </li>
-                        }
-                    </ul>
-                    <ul class="navbar-nav align-items-lg-center">
-                        @if (isAuthenticated)
-                        {
-                            <li class="nav-item me-lg-3 my-2 my-lg-0">
-                                <span class="navbar-text text-light">
-                                    @userName
-                                    <span class="badge bg-info text-dark ms-1">@userRole</span>
-                                </span>
-                            </li>
-                            <li class="nav-item">
-                                <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
-                                    <button type="submit" class="btn btn-outline-light btn-sm">Logout</button>
-                                </form>
-                            </li>
-                        }
-                        else
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link" asp-controller="Account" asp-action="Login">Login</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" asp-controller="Account" asp-action="Register">Register</a>
-                            </li>
-                        }
-                    </ul>
+<body class="site-body">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <header class="site-header" data-site-header>
+        <div class="container header-inner">
+            <a class="brand" asp-controller="Home" asp-action="Index" aria-label="VillaHub home">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" fill="none">
+                        <path d="M4 16.5 16 6l12 10.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M7.5 15v10h17V15" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" />
+                        <path d="M11.5 21c1.5.9 3 .9 4.5 0s3-.9 4.5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    </svg>
+                </span>
+                <span class="brand-text">Villa<span>Hub</span></span>
+            </a>
+
+            <button class="nav-toggle" type="button" data-nav-toggle aria-label="Toggle navigation" aria-expanded="false" aria-controls="mainNav">
+                <span></span><span></span><span></span>
+            </button>
+
+            <nav class="main-nav" id="mainNav" data-nav>
+                <div class="main-nav__links">
+                    <a class="nav-link @(controller == "Home" ? "is-active" : "")" asp-controller="Home" asp-action="Index">Explore stays</a>
+                    @if (isAuthenticated && userRole == "Customer")
+                    {
+                        <a class="nav-link @(controller == "Bookings" ? "is-active" : "")" asp-controller="Bookings" asp-action="My">My bookings</a>
+                    }
+                    @if (isAuthenticated && userRole == "Owner")
+                    {
+                        <a class="nav-link @(controller == "Owner" && action != "Bookings" ? "is-active" : "")" asp-controller="Owner" asp-action="Villas">My villas</a>
+                        <a class="nav-link @(controller == "Owner" && action == "Bookings" ? "is-active" : "")" asp-controller="Owner" asp-action="Bookings">Booking requests</a>
+                    }
                 </div>
-            </div>
-        </nav>
+
+                <div class="main-nav__actions">
+                    @if (isAuthenticated)
+                    {
+                        <div class="user-chip" title="@userName">
+                            <span class="user-chip__avatar">@UiHelper.Initials(userName)</span>
+                            <span class="user-chip__meta">
+                                <strong>@userName</strong>
+                                <small>@userRole</small>
+                            </span>
+                        </div>
+                        <form asp-controller="Account" asp-action="Logout" method="post" class="logout-form">
+                            <button type="submit" class="btn btn-ghost btn-sm">Sign out</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <a class="btn btn-ghost btn-sm" asp-controller="Account" asp-action="Login">Sign in</a>
+                        <a class="btn btn-primary btn-sm" asp-controller="Account" asp-action="Register">Create account</a>
+                    }
+                </div>
+            </nav>
+        </div>
     </header>
 
-    <main role="main" class="container pb-5 flex-grow-1">
-        @if (TempData["Success"] is string successMessage)
+    <main id="main-content" class="site-main">
+        <div class="container flash-stack">
+            <partial name="_Alerts" />
+        </div>
+        @if (fullWidth)
         {
-            <div class="alert alert-success alert-dismissible fade show" role="alert">
-                @successMessage
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            @RenderBody()
+        }
+        else
+        {
+            <div class="container page-wrap">
+                @RenderBody()
             </div>
         }
-        @if (TempData["Error"] is string errorMessage)
-        {
-            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                @errorMessage
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        }
-        @RenderBody()
     </main>
 
-    <footer class="footer border-top text-muted py-3 mt-auto">
-        <div class="container d-flex flex-wrap justify-content-between gap-2">
-            <span>&copy; @DateTime.UtcNow.Year VillaHub</span>
-            <span>Short-stay villa rentals</span>
+    <footer class="site-footer">
+        <div class="container footer-grid">
+            <div class="footer-brand">
+                <a class="brand brand--light" asp-controller="Home" asp-action="Index">
+                    <span class="brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 32 32" fill="none">
+                            <path d="M4 16.5 16 6l12 10.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M7.5 15v10h17V15" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" />
+                            <path d="M11.5 21c1.5.9 3 .9 4.5 0s3-.9 4.5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                        </svg>
+                    </span>
+                    <span class="brand-text">Villa<span>Hub</span></span>
+                </a>
+                <p>Thoughtfully chosen villas and holiday homes for slow mornings, long dinners and memorable escapes.</p>
+            </div>
+            <div class="footer-col">
+                <h3>Explore</h3>
+                <a asp-controller="Home" asp-action="Index">All stays</a>
+                <a asp-controller="Home" asp-action="Index" asp-route-city="Alexandria">Alexandria</a>
+                <a asp-controller="Home" asp-action="Index" asp-route-city="Hurghada">Hurghada</a>
+                <a asp-controller="Home" asp-action="Index" asp-route-city="Cairo">Cairo</a>
+            </div>
+            <div class="footer-col">
+                <h3>Account</h3>
+                @if (isAuthenticated)
+                {
+                    @if (userRole == "Customer")
+                    {
+                        <a asp-controller="Bookings" asp-action="My">My bookings</a>
+                    }
+                    @if (userRole == "Owner")
+                    {
+                        <a asp-controller="Owner" asp-action="Villas">My villas</a>
+                        <a asp-controller="Owner" asp-action="Bookings">Booking requests</a>
+                    }
+                    <a asp-controller="Home" asp-action="Index">Browse stays</a>
+                }
+                else
+                {
+                    <a asp-controller="Account" asp-action="Login">Sign in</a>
+                    <a asp-controller="Account" asp-action="Register">Create account</a>
+                    <a asp-controller="Account" asp-action="ForgotPassword">Forgot password</a>
+                }
+            </div>
+            <div class="footer-col">
+                <h3>Good to know</h3>
+                <span>Secure email verification</span>
+                <span>Server-confirmed pricing</span>
+                <span>Real-time availability checks</span>
+                <span>Support: hello@villahub.example</span>
+            </div>
+        </div>
+        <div class="container footer-bottom">
+            <span>&copy; @DateTime.UtcNow.Year VillaHub. All rights reserved.</span>
+            <span>Short-stay villa rentals, made simple.</span>
         </div>
     </footer>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

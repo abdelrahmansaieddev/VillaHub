@@ -1,5 +1,6 @@
 using FluentValidation;
 using VillaHub.Application.DTOs.Auth;
+using VillaHub.Application.Validators.Common;
 
 namespace VillaHub.Application.Validators.Auth;
 
@@ -8,8 +9,7 @@ public class VerifyOtpRequestValidator : AbstractValidator<VerifyOtpRequest>
     public VerifyOtpRequestValidator()
     {
         RuleFor(x => x.Email)
-            .NotEmpty().WithMessage("Email is required.")
-            .EmailAddress().WithMessage("A valid email address is required.");
+            .ValidEmail();
 
         RuleFor(x => x.Code)
             .NotEmpty().WithMessage("OTP code is required.")

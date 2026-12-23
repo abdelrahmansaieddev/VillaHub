@@ -1,60 +1,101 @@
 @model OwnerVillasViewModel
 @{
-    ViewData["Title"] = "My Villas";
+    ViewData["Title"] = "My villas";
+    var activeCount = Model.Villas.Count(v => v.IsActive);
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="page-head">
     <div>
-        <h1 class="h3 mb-1">My Villas</h1>
-        <p class="text-muted small mb-0">Manage the villas you have listed on VillaHub.</p>
+        <span class="eyebrow">Owner dashboard</span>
+        <h1 class="dash-title">My villas</h1>
+        <p class="dash-sub">Manage your listings, keep details fresh, and add new places for guests to discover.</p>
     </div>
-    <a class="btn btn-primary" asp-controller="Owner" asp-action="CreateVilla">+ Create Villa</a>
+    <div class="page-head__actions">
+        <a class="btn btn-outline" asp-controller="Owner" asp-action="Bookings">Booking requests</a>
+        <a class="btn btn-primary" asp-controller="Owner" asp-action="CreateVilla">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            Add villa
+        </a>
+    </div>
 </div>
 
 @if (Model.Villas.Count == 0)
 {
-    <div class="alert alert-info">
-        You have no villas yet. <a asp-controller="Owner" asp-action="CreateVilla" class="alert-link">Create your first villa</a>.
+    <div class="empty-state">
+        <div class="empty-state__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5" /><path d="M5 10v9h14v-9" /><path d="M10 19v-5h4v5" /></svg>
+        </div>
+        <h3>List your first villa</h3>
+        <p>Add photos, amenities and nightly pricing. Guests can start requesting stays as soon as your listing is live.</p>
+        <a class="btn btn-primary" asp-controller="Owner" asp-action="CreateVilla">Create a villa</a>
     </div>
 }
 else
 {
-    <div class="row g-4">
+    <div class="stats-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 560px;">
+        <div class="stat-card">
+            <span class="stat-card__label">Total listings</span>
+            <span class="stat-card__value">@Model.Villas.Count</span>
+            <span class="stat-card__hint">Owned by you</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-card__label">Active listings</span>
+            <span class="stat-card__value">@activeCount</span>
+            <span class="stat-card__hint">Visible to guests</span>
+        </div>
+    </div>
+
+    <div class="owner-grid">
         @foreach (var villa in Model.Villas)
         {
             var coverPath = villa.Images.FirstOrDefault(i => i.IsCover)?.ImageUrl ?? villa.Images.FirstOrDefault()?.ImageUrl;
             var cover = ApiUrlHelper.Resolve(ApiOptions.Value.BaseUrl, coverPath);
+            var ratingText = villa.AverageRating.HasValue ? villa.AverageRating.Value.ToString("0.0") : null;
 
-            <div class="col-md-6 col-lg-4">
-                <div class="card villa-card h-100 shadow-sm">
-                    <div class="villa-card-img">
-                        @if (cover is not null)
-                        {
-                            <img src="@cover" alt="@villa.Title" loading="lazy" />
-                        }
-                        else
-                        {
-                            <div class="villa-placeholder"><span>VillaHub</span></div>
-                        }
+            <article class="villa-card">
+                <a class="villa-card__media" asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id" aria-label="View @villa.Title">
+                    @if (cover is not null)
+                    {
+                        <img src="@cover" alt="@villa.Title in @villa.City" loading="lazy" />
+                    }
+                    else
+                    {
+                        <div class="media-placeholder"><span>VillaHub</span></div>
+                    }
+                    <span class="villa-card__city">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" /></svg>
+                        @villa.City
+                    </span>
+                    @if (ratingText is not null)
+                    {
+                        <span class="villa-card__rating" aria-label="Rated @ratingText out of 5">
+                            <span aria-hidden="true">&#9733;</span> @ratingText <small>(@villa.ReviewCount)</small>
+                        </span>
+                    }
+                </a>
+                <div class="villa-card__body">
+                    <div class="villa-card__heading">
+                        <h3><a asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id">@villa.Title</a></h3>
                     </div>
-                    <div class="card-body d-flex flex-column">
-                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                            <h2 class="h5 card-title mb-0">@villa.Title</h2>
-                            <span class="badge bg-success-subtle text-success-emphasis text-nowrap">@ApiUrlHelper.Money(villa.PricePerNight)/night</span>
+                    <p class="villa-card__location">@villa.Address</p>
+                    <div class="villa-card__meta">
+                        <span>@villa.Bedrooms bed@(villa.Bedrooms == 1 ? "" : "s")</span>
+                        <span>@villa.Bathrooms bath@(villa.Bathrooms == 1 ? "" : "s")</span>
+                        <span>Up to @villa.MaxGuests</span>
+                    </div>
+                    <div class="villa-card__footer">
+                        <div class="price">
+                            <strong>@ApiUrlHelper.Money(villa.PricePerNight)</strong>
+                            <span>/ night</span>
                         </div>
-                        <p class="text-muted small mb-2">@villa.City &middot; @villa.Address</p>
-                        <div class="small text-muted mb-3">
-                            @villa.Bedrooms bed@(villa.Bedrooms == 1 ? "" : "s") &middot;
-                            @villa.Bathrooms bath@(villa.Bathrooms == 1 ? "" : "s") &middot;
-                            up to @villa.MaxGuests guest@(villa.MaxGuests == 1 ? "" : "s")
-                        </div>
-                        <div class="d-flex gap-2 mt-auto">
-                            <a class="btn btn-sm btn-outline-primary" asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id">View</a>
-                            <a class="btn btn-sm btn-primary" asp-controller="Owner" asp-action="EditVilla" asp-route-id="@villa.Id">Edit</a>
-                        </div>
+                        <span class="owner-card__status @(villa.IsActive ? "" : "owner-card__status--off")">@(villa.IsActive ? "Active" : "Hidden")</span>
+                    </div>
+                    <div class="owner-card__actions">
+                        <a class="btn btn-outline btn-sm" asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id">View</a>
+                        <a class="btn btn-primary btn-sm" asp-controller="Owner" asp-action="EditVilla" asp-route-id="@villa.Id">Edit villa</a>
                     </div>
                 </div>
-            </div>
+            </article>
         }
     </div>
 }

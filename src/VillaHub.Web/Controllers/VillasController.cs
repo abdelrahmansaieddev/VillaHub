@@ -14,7 +14,12 @@ public class VillasController : WebControllerBase
         _villas = villas;
     }
 
-    public async Task<IActionResult> Details(Guid id, int reviewPage = 1, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Details(
+        Guid id,
+        int reviewPage = 1,
+        DateTime? checkIn = null,
+        DateTime? checkOut = null,
+        CancellationToken cancellationToken = default)
     {
         reviewPage = reviewPage < 1 ? 1 : reviewPage;
 
@@ -31,6 +36,12 @@ public class VillasController : WebControllerBase
             TempData["Error"] = ErrorText(reviewsResponse);
         }
 
+        var today = DateTime.UtcNow.Date;
+        var resolvedCheckIn = checkIn.HasValue && checkIn.Value.Date >= today ? checkIn.Value.Date : today.AddDays(1);
+        var resolvedCheckOut = checkOut.HasValue && checkOut.Value.Date > resolvedCheckIn
+            ? checkOut.Value.Date
+            : resolvedCheckIn.AddDays(2);
+
         var model = new VillaDetailsViewModel
         {
             Villa = villaResponse.Data,
@@ -38,8 +49,8 @@ public class VillasController : WebControllerBase
             Booking = new CreateBookingViewModel
             {
                 VillaId = id,
-                CheckIn = DateTime.UtcNow.Date.AddDays(1),
-                CheckOut = DateTime.UtcNow.Date.AddDays(3),
+                CheckIn = resolvedCheckIn,
+                CheckOut = resolvedCheckOut,
                 GuestCount = 1
             }
         };

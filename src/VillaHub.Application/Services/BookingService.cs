@@ -1,5 +1,6 @@
 using FluentValidation;
 using VillaHub.Application.Common;
+using VillaHub.Application.Common.Email;
 using VillaHub.Application.DTOs.Bookings;
 using VillaHub.Application.Interfaces;
 using VillaHub.Application.Mappings;
@@ -13,6 +14,7 @@ public class BookingService : IBookingService
     private readonly IBookingRepository _bookings;
     private readonly IVillaRepository _villas;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IEmailService _emailService;
     private readonly IValidator<CreateBookingRequest> _createValidator;
     private readonly IValidator<BookingQuery> _queryValidator;
 
@@ -20,12 +22,14 @@ public class BookingService : IBookingService
         IBookingRepository bookings,
         IVillaRepository villas,
         IUnitOfWork unitOfWork,
+        IEmailService emailService,
         IValidator<CreateBookingRequest> createValidator,
         IValidator<BookingQuery> queryValidator)
     {
         _bookings = bookings;
         _villas = villas;
         _unitOfWork = unitOfWork;
+        _emailService = emailService;
         _createValidator = createValidator;
         _queryValidator = queryValidator;
     }
@@ -195,6 +199,16 @@ public class BookingService : IBookingService
         booking.Status = BookingStatus.Confirmed;
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
+        var nights = (booking.CheckOut.Date - booking.CheckIn.Date).Days;
+        var confirmedTemplate = EmailTemplates.BookingConfirmed(
+            booking.Customer?.FullName ?? "Guest",
+            booking.Villa?.Title ?? "Villa",
+            booking.CheckIn,
+            booking.CheckOut,
+            nights,
+            booking.TotalPrice);
+        await TrySendEmailAsync(booking.Customer?.Email, confirmedTemplate, cancellationToken);
+
         return Result<BookingDto>.Success(booking.ToDto(), "Booking confirmed successfully.");
     }
 
@@ -217,6 +231,13 @@ public class BookingService : IBookingService
 
         booking.Status = BookingStatus.Rejected;
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        var rejectedTemplate = EmailTemplates.BookingRejected(
+            booking.Customer?.FullName ?? "Guest",
+            booking.Villa?.Title ?? "Villa",
+            booking.CheckIn,
+            booking.CheckOut);
+        await TrySendEmailAsync(booking.Customer?.Email, rejectedTemplate, cancellationToken);
 
         return Result<BookingDto>.Success(booking.ToDto(), "Booking rejected successfully.");
     }
@@ -323,6 +344,28 @@ public class BookingService : IBookingService
         DateTimeKind.Local => value.ToUniversalTime(),
         _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
     };
+
+    private async Task TrySendEmailAsync(string? email, EmailTemplate template, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return;
+        }
+
+        try
+        {
+            await _emailService.SendEmailAsync(
+                email,
+                template.Subject,
+                template.HtmlBody,
+                template.PlainTextBody,
+                cancellationToken);
+        }
+        catch
+        {
+            // Booking state is already saved. Email failures are logged by the email service and must not roll it back.
+        }
+    }
 
     private static bool IsAdmin(string role) => role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
     private static bool IsOwner(string role) => role.Equals("Owner", StringComparison.OrdinalIgnoreCase);

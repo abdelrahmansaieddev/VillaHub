@@ -1,2 +1,10 @@
 ﻿<script src="~/lib/jquery-validation/dist/jquery.validate.min.js"></script>
 <script src="~/lib/jquery-validation-unobtrusive/dist/jquery.validate.unobtrusive.min.js"></script>
+<script>
+    // Allow validation of intentionally hidden inputs (e.g. the synced 6-digit OTP field).
+    if (window.jQuery && jQuery.validator) {
+        jQuery.validator.setDefaults({
+            ignore: ":hidden:not(.validate-hidden)"
+        });
+    }
+</script>

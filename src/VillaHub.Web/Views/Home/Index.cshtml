@@ -1,148 +1,235 @@
 ﻿@model HomeViewModel
 @{
-    ViewData["Title"] = "Home";
+    ViewData["Title"] = "Find your stay";
+    ViewData["FullWidth"] = true;
     var minPrice = Model.Filters.MinPrice?.ToString(CultureInfo.InvariantCulture);
     var maxPrice = Model.Filters.MaxPrice?.ToString(CultureInfo.InvariantCulture);
     var guests = Model.Filters.Guests?.ToString(CultureInfo.InvariantCulture);
+    var checkInValue = Model.Filters.CheckIn?.ToString("yyyy-MM-dd");
+    var checkOutValue = Model.Filters.CheckOut?.ToString("yyyy-MM-dd");
+    var today = DateTime.UtcNow.Date;
+    var hasFilters = !string.IsNullOrWhiteSpace(Model.Filters.City)
+        || Model.Filters.MinPrice.HasValue
+        || Model.Filters.MaxPrice.HasValue
+        || Model.Filters.Guests.HasValue;
 }
 
-<section class="hero p-4 p-md-5 mb-4 rounded-4 shadow-sm">
-    <h1 class="display-6 fw-bold mb-2">Find your next villa stay</h1>
-    <p class="lead text-muted mb-0">Search villas by city, price, and number of guests.</p>
+<section class="hero">
+    <div class="hero__overlay"></div>
+    <div class="container hero__content">
+        <span class="eyebrow eyebrow--light">Villas · Retreats · City stays</span>
+        <h1>Find a place worth <em>staying in.</em></h1>
+        <p class="hero__lead">Handpicked homes with character, from breezy coastlines to quiet city corners. Search, book and look forward to the keys.</p>
+
+        <form class="search-card" method="get" asp-controller="Home" asp-action="Index">
+            <div class="search-card__field search-card__field--wide">
+                <label for="searchCity">Where to</label>
+                <div class="search-card__control">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" /></svg>
+                    <input id="searchCity" name="city" value="@Model.Filters.City" placeholder="City or destination" autocomplete="off" />
+                </div>
+            </div>
+            <div class="search-card__field">
+                <label for="searchCheckIn">Check-in</label>
+                <div class="search-card__control">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M8 3v4M16 3v4M3 10h18" /></svg>
+                    <input id="searchCheckIn" name="checkIn" type="date" value="@checkInValue" min="@today.ToString("yyyy-MM-dd")" />
+                </div>
+            </div>
+            <div class="search-card__field">
+                <label for="searchCheckOut">Check-out</label>
+                <div class="search-card__control">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M8 3v4M16 3v4M3 10h18" /></svg>
+                    <input id="searchCheckOut" name="checkOut" type="date" value="@checkOutValue" min="@today.AddDays(1).ToString("yyyy-MM-dd")" />
+                </div>
+            </div>
+            <div class="search-card__field search-card__field--small">
+                <label for="searchGuests">Guests</label>
+                <div class="search-card__control">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+                    <input id="searchGuests" name="guests" type="number" min="1" value="@guests" placeholder="Any" />
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary search-card__submit">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                Search
+            </button>
+        </form>
+
+        <div class="hero__quick">
+            <span>Popular right now:</span>
+            <a asp-controller="Home" asp-action="Index" asp-route-city="Cairo">Cairo</a>
+            <a asp-controller="Home" asp-action="Index" asp-route-city="Alexandria">Alexandria</a>
+            <a asp-controller="Home" asp-action="Index" asp-route-city="Hurghada">Hurghada</a>
+            <a asp-controller="Home" asp-action="Index" asp-route-city="Luxor">Luxor</a>
+            <a asp-controller="Home" asp-action="Index" asp-route-city="Sharm El Sheikh">Sharm El Sheikh</a>
+        </div>
+    </div>
 </section>
 
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-body">
-        <form method="get" asp-controller="Home" asp-action="Index" class="row g-3 align-items-end">
-            <div class="col-md-3">
-                <label for="city" class="form-label">City</label>
-                <input id="city" name="city" value="@Model.Filters.City" class="form-control" placeholder="e.g. Cairo" />
+<section class="section">
+    <div class="container">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">Featured stays</span>
+                <h2>@(hasFilters ? "Stays that match your search" : "Handpicked villas for your next escape")</h2>
+                <p>@Model.Result.TotalCount villa@(Model.Result.TotalCount == 1 ? "" : "s") found@(hasFilters ? " for your filters" : " across our collection")</p>
             </div>
-            <div class="col-6 col-md-2">
-                <label for="minPrice" class="form-label">Min price</label>
-                <input id="minPrice" name="minPrice" type="number" min="0" step="0.01" value="@minPrice" class="form-control" placeholder="0" />
-            </div>
-            <div class="col-6 col-md-2">
-                <label for="maxPrice" class="form-label">Max price</label>
-                <input id="maxPrice" name="maxPrice" type="number" min="0" step="0.01" value="@maxPrice" class="form-control" placeholder="Any" />
-            </div>
-            <div class="col-md-2">
-                <label for="guests" class="form-label">Guests</label>
-                <input id="guests" name="guests" type="number" min="1" value="@guests" class="form-control" placeholder="Any" />
-            </div>
-            <div class="col-md-3 d-flex gap-2">
-                <button type="submit" class="btn btn-primary flex-grow-1">Search</button>
-                <a class="btn btn-outline-secondary" asp-controller="Home" asp-action="Index">Clear</a>
-            </div>
-        </form>
-    </div>
-</div>
+            <form method="get" asp-controller="Home" asp-action="Index" class="filter-form">
+                <input type="hidden" name="city" value="@Model.Filters.City" />
+                <input type="hidden" name="checkIn" value="@checkInValue" />
+                <input type="hidden" name="checkOut" value="@checkOutValue" />
+                <input type="hidden" name="guests" value="@guests" />
+                <details class="filter-popover">
+                    <summary class="btn btn-outline btn-sm">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
+                        Refine
+                    </summary>
+                    <div class="filter-popover__panel">
+                        <div class="field">
+                            <label for="minPrice">Min price / night</label>
+                            <input id="minPrice" name="minPrice" type="number" min="0" step="1" value="@minPrice" placeholder="0" />
+                        </div>
+                        <div class="field">
+                            <label for="maxPrice">Max price / night</label>
+                            <input id="maxPrice" name="maxPrice" type="number" min="0" step="1" value="@maxPrice" placeholder="Any" />
+                        </div>
+                        <div class="field">
+                            <label for="sortBy">Sort by</label>
+                            <select id="sortBy" name="sortBy">
+                                <option value="createdAt" selected="@(Model.Filters.SortBy == "createdAt")">Newest first</option>
+                                <option value="price" selected="@(Model.Filters.SortBy == "price")">Price</option>
+                                <option value="title" selected="@(Model.Filters.SortBy == "title")">Name</option>
+                                <option value="guests" selected="@(Model.Filters.SortBy == "guests")">Guest capacity</option>
+                            </select>
+                        </div>
+                        <div class="filter-popover__actions">
+                            <button type="submit" class="btn btn-primary btn-sm btn-block">Apply filters</button>
+                            <a class="btn btn-ghost btn-sm btn-block" asp-controller="Home" asp-action="Index">Reset all</a>
+                        </div>
+                    </div>
+                </details>
+            </form>
+        </div>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-    <h2 class="h4 mb-0">Available villas</h2>
-    <span class="text-muted small">@Model.Result.TotalCount villa@(Model.Result.TotalCount == 1 ? "" : "s") found</span>
-</div>
-
-<div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
-
-@if (Model.Result.Items.Count == 0)
-{
-    <div class="alert alert-info">
-        No villas match your search. Try a different city, price range, or guest count.
-    </div>
-}
-else
-{
-    <div class="row g-4">
-        @foreach (var villa in Model.Result.Items)
+        @if (Model.Result.Items.Count == 0)
         {
-            var coverPath = villa.Images.FirstOrDefault(i => i.IsCover)?.ImageUrl ?? villa.Images.FirstOrDefault()?.ImageUrl;
-            var cover = ApiUrlHelper.Resolve(ApiOptions.Value.BaseUrl, coverPath);
-            var description = villa.Description.Length > 120
-                ? villa.Description.Substring(0, 120) + "..."
-                : villa.Description;
+            <div class="empty-state">
+                <div class="empty-state__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /><path d="M8 11h6" /></svg>
+                </div>
+                <h3>No villas match your search</h3>
+                <p>Try a different city, wider price range, or fewer guests. Your perfect stay is still out there.</p>
+                <a class="btn btn-primary" asp-controller="Home" asp-action="Index">Clear all filters</a>
+            </div>
+        }
+        else
+        {
+            <div class="villa-grid">
+                @foreach (var villa in Model.Result.Items)
+                {
+                    var coverPath = villa.Images.FirstOrDefault(i => i.IsCover)?.ImageUrl ?? villa.Images.FirstOrDefault()?.ImageUrl;
+                    var cover = ApiUrlHelper.Resolve(ApiOptions.Value.BaseUrl, coverPath);
+                    var ratingText = villa.AverageRating.HasValue ? villa.AverageRating.Value.ToString("0.0") : null;
 
-            <div class="col-md-6 col-lg-4">
-                <div class="card villa-card h-100 shadow-sm">
-                    <a asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id" class="text-decoration-none">
-                        <div class="villa-card-img">
+                    <article class="villa-card">
+                        <a class="villa-card__media" asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id" asp-route-checkIn="@checkInValue" asp-route-checkOut="@checkOutValue" aria-label="View @villa.Title">
                             @if (cover is not null)
                             {
-                                <img src="@cover" alt="@villa.Title" loading="lazy" />
+                                <img src="@cover" alt="@villa.Title in @villa.City" loading="lazy" />
                             }
                             else
                             {
-                                <div class="villa-placeholder"><span>VillaHub</span></div>
+                                <div class="media-placeholder"><span>VillaHub</span></div>
                             }
-                        </div>
-                    </a>
-                    <div class="card-body d-flex flex-column">
-                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                            <h3 class="h5 card-title mb-0">
-                                <a asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id" class="text-decoration-none text-dark">@villa.Title</a>
-                            </h3>
-                            <span class="badge bg-success-subtle text-success-emphasis text-nowrap">@ApiUrlHelper.Money(villa.PricePerNight)/night</span>
-                        </div>
-                        <p class="text-muted small mb-2">@villa.City &middot; @villa.Address</p>
-                        <p class="card-text small flex-grow-1">@description</p>
-                        <div class="small text-muted mb-2">
-                            @villa.Bedrooms bed@(villa.Bedrooms == 1 ? "" : "s") &middot;
-                            @villa.Bathrooms bath@(villa.Bathrooms == 1 ? "" : "s") &middot;
-                            up to @villa.MaxGuests guest@(villa.MaxGuests == 1 ? "" : "s")
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center mt-1">
-                            <span class="small">
-                                @if (villa.AverageRating.HasValue)
-                                {
-                                    <span class="text-warning">&#9733;</span>
-                                    <strong>@villa.AverageRating.Value.ToString("0.0")</strong>
-                                    <span class="text-muted">(@villa.ReviewCount)</span>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">No reviews yet</span>
-                                }
+                            <span class="villa-card__city">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" /></svg>
+                                @villa.City
                             </span>
-                            <a class="btn btn-sm btn-outline-primary" asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id">View details</a>
+                            @if (ratingText is not null)
+                            {
+                                <span class="villa-card__rating" aria-label="Rated @ratingText out of 5">
+                                    <span aria-hidden="true">&#9733;</span> @ratingText
+                                    <small>(@villa.ReviewCount)</small>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="villa-card__rating villa-card__rating--new">New</span>
+                            }
+                        </a>
+                        <div class="villa-card__body">
+                            <div class="villa-card__heading">
+                                <h3><a asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id" asp-route-checkIn="@checkInValue" asp-route-checkOut="@checkOutValue">@villa.Title</a></h3>
+                            </div>
+                            <p class="villa-card__location">@villa.Address</p>
+                            <div class="villa-card__meta">
+                                <span>
+                                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7M3 15h18M7 9V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2" /></svg>
+                                    @villa.Bedrooms bed@(villa.Bedrooms == 1 ? "" : "s")
+                                </span>
+                                <span>
+                                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-3ZM7 12V6a2 2 0 0 1 4 0M7 19v2M17 19v2" /></svg>
+                                    @villa.Bathrooms bath@(villa.Bathrooms == 1 ? "" : "s")
+                                </span>
+                                <span>
+                                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /></svg>
+                                    @villa.MaxGuests guests
+                                </span>
+                            </div>
+                            <div class="villa-card__footer">
+                                <div class="price">
+                                    <strong>@ApiUrlHelper.Money(villa.PricePerNight)</strong>
+                                    <span>/ night</span>
+                                </div>
+                                <a class="btn btn-outline btn-sm" asp-controller="Villas" asp-action="Details" asp-route-id="@villa.Id" asp-route-checkIn="@checkInValue" asp-route-checkOut="@checkOutValue">View villa</a>
+                            </div>
                         </div>
-                    </div>
-                </div>
+                    </article>
+                }
             </div>
+
+            @if (Model.Result.TotalPages > 1)
+            {
+                <nav class="pagination" aria-label="Villa search pages">
+                    <a class="pagination__item @(Model.Result.Page <= 1 ? "is-disabled" : "")" asp-controller="Home" asp-action="Index"
+                       asp-route-city="@Model.Filters.City" asp-route-minPrice="@minPrice" asp-route-maxPrice="@maxPrice"
+                       asp-route-guests="@guests" asp-route-checkIn="@checkInValue" asp-route-checkOut="@checkOutValue"
+                       asp-route-sortBy="@Model.Filters.SortBy" asp-route-page="@(Model.Result.Page - 1)">Previous</a>
+                    @for (var i = 1; i <= Model.Result.TotalPages; i++)
+                    {
+                        <a class="pagination__item @(i == Model.Result.Page ? "is-active" : "")" asp-controller="Home" asp-action="Index"
+                           asp-route-city="@Model.Filters.City" asp-route-minPrice="@minPrice" asp-route-maxPrice="@maxPrice"
+                           asp-route-guests="@guests" asp-route-checkIn="@checkInValue" asp-route-checkOut="@checkOutValue"
+                           asp-route-sortBy="@Model.Filters.SortBy" asp-route-page="@i">@i</a>
+                    }
+                    <a class="pagination__item @(Model.Result.Page >= Model.Result.TotalPages ? "is-disabled" : "")" asp-controller="Home" asp-action="Index"
+                       asp-route-city="@Model.Filters.City" asp-route-minPrice="@minPrice" asp-route-maxPrice="@maxPrice"
+                       asp-route-guests="@guests" asp-route-checkIn="@checkInValue" asp-route-checkOut="@checkOutValue"
+                       asp-route-sortBy="@Model.Filters.SortBy" asp-route-page="@(Model.Result.Page + 1)">Next</a>
+                </nav>
+            }
         }
     </div>
+</section>
 
-    @if (Model.Result.TotalPages > 1)
-    {
-        <nav aria-label="Villa search pages" class="mt-4">
-            <ul class="pagination justify-content-center">
-                <li class="page-item @(Model.Result.Page <= 1 ? "disabled" : "")">
-                    <a class="page-link" asp-controller="Home" asp-action="Index"
-                       asp-route-city="@Model.Filters.City"
-                       asp-route-minPrice="@minPrice"
-                       asp-route-maxPrice="@maxPrice"
-                       asp-route-guests="@guests"
-                       asp-route-page="@(Model.Result.Page - 1)">Previous</a>
-                </li>
-                @for (var i = 1; i <= Model.Result.TotalPages; i++)
-                {
-                    <li class="page-item @(i == Model.Result.Page ? "active" : "")">
-                        <a class="page-link" asp-controller="Home" asp-action="Index"
-                           asp-route-city="@Model.Filters.City"
-                           asp-route-minPrice="@minPrice"
-                           asp-route-maxPrice="@maxPrice"
-                           asp-route-guests="@guests"
-                           asp-route-page="@i">@i</a>
-                    </li>
-                }
-                <li class="page-item @(Model.Result.Page >= Model.Result.TotalPages ? "disabled" : "")">
-                    <a class="page-link" asp-controller="Home" asp-action="Index"
-                       asp-route-city="@Model.Filters.City"
-                       asp-route-minPrice="@minPrice"
-                       asp-route-maxPrice="@maxPrice"
-                       asp-route-guests="@guests"
-                       asp-route-page="@(Model.Result.Page + 1)">Next</a>
-                </li>
-            </ul>
-        </nav>
-    }
-}
+<section class="promise-strip">
+    <div class="container promise-grid">
+        <div class="promise-item">
+            <span class="promise-item__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z" /><path d="m9 12 2 2 4-4" /></svg></span>
+            <div><strong>Verified stays</strong><span>Every owner and listing is checked.</span></div>
+        </div>
+        <div class="promise-item">
+            <span class="promise-item__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M2 10h20" /></svg></span>
+            <div><strong>Transparent pricing</strong><span>Nightly rates, calculated clearly.</span></div>
+        </div>
+        <div class="promise-item">
+            <span class="promise-item__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 3v6h-6" /></svg></span>
+            <div><strong>Easy booking</strong><span>Request, confirm and you're set.</span></div>
+        </div>
+        <div class="promise-item">
+            <span class="promise-item__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10Z" /></svg></span>
+            <div><strong>Real reviews</strong><span>Only from guests who stayed.</span></div>
+        </div>
+    </div>
+</section>

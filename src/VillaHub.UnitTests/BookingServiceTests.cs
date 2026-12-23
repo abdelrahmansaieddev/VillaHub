@@ -1,5 +1,6 @@
 using Moq;
 using VillaHub.Application.Common;
+using VillaHub.Application.Common.Email;
 using VillaHub.Application.DTOs.Bookings;
 using VillaHub.Application.Interfaces;
 using VillaHub.Application.Services;
@@ -15,18 +16,28 @@ public class BookingServiceTests
     private readonly Mock<IBookingRepository> _bookings = new();
     private readonly Mock<IVillaRepository> _villas = new();
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
+    private readonly Mock<IEmailService> _emailService = new();
 
     public BookingServiceTests()
     {
         _unitOfWork
             .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);
+        _emailService
+            .Setup(e => e.SendEmailAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(EmailSendResult.Success());
     }
 
     private BookingService CreateService() => new(
         _bookings.Object,
         _villas.Object,
         _unitOfWork.Object,
+        _emailService.Object,
         new CreateBookingRequestValidator(),
         new BookingQueryValidator());
 

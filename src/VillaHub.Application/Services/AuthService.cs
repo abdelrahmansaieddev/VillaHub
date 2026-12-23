@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using FluentValidation;
 using VillaHub.Application.Common;
+using VillaHub.Application.Common.Email;
 using VillaHub.Application.DTOs.Auth;
 using VillaHub.Application.Interfaces;
 using VillaHub.Application.Mappings;
@@ -103,17 +104,28 @@ public class AuthService : IAuthService
         var otpCode = await IssueOtpAsync(user.Id, "Verify your VillaHub email", cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        await _emailService.SendEmailAsync(
+        var template = EmailTemplates.VerifyOtp(user.FullName, otpCode, OtpLifetimeMinutes);
+        var emailResult = await _emailService.SendEmailAsync(
             user.Email,
-            "Verify your VillaHub email",
-            $"Your VillaHub verification code is {otpCode}. It expires in {OtpLifetimeMinutes} minutes.",
+            template.Subject,
+            template.HtmlBody,
+            template.PlainTextBody,
             cancellationToken);
+
+        var message = emailResult.Sent
+            ? "Registration successful. Please verify the OTP sent to your email."
+            : emailResult.UsedDevelopmentFallback
+                ? "Registration successful. In development the email was not sent; use the code shown below."
+                : "Registration successful, but we could not send the verification email. Please try resend OTP later.";
 
         return Result<RegisterResponse>.Success(new RegisterResponse
         {
             UserId = user.Id,
             Email = user.Email,
-            Message = "Registration successful. Please verify the OTP sent to your email."
+            Message = message,
+            DevelopmentHint = emailResult.UsedDevelopmentFallback
+                ? $"Development mode: email not sent. Your verification code is {otpCode}."
+                : null
         }, "Registration successful.");
     }
 
@@ -191,13 +203,23 @@ public class AuthService : IAuthService
         var otpCode = await IssueOtpAsync(user.Id, "Verify your VillaHub email", cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        await _emailService.SendEmailAsync(
+        var template = EmailTemplates.VerifyOtp(user.FullName, otpCode, OtpLifetimeMinutes);
+        var emailResult = await _emailService.SendEmailAsync(
             user.Email,
-            "Verify your VillaHub email",
-            $"Your new VillaHub verification code is {otpCode}. It expires in {OtpLifetimeMinutes} minutes.",
+            template.Subject,
+            template.HtmlBody,
+            template.PlainTextBody,
             cancellationToken);
 
-        return Result<string>.Success("A new OTP has been sent to your email.", "OTP sent.");
+        if (!emailResult.Sent && !emailResult.UsedDevelopmentFallback)
+        {
+            return Result<string>.Failure(ResultStatus.ValidationError, "Could not send the verification email right now. Please try again later.");
+        }
+
+        var message = emailResult.UsedDevelopmentFallback
+            ? $"A new OTP has been sent to your email. Development code: {otpCode}"
+            : "A new OTP has been sent to your email.";
+        return Result<string>.Success(message, emailResult.UsedDevelopmentFallback ? "OTP sent (development mode)." : "OTP sent.");
     }
 
     public async Task<Result<AuthResponse>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
@@ -325,13 +347,23 @@ public class AuthService : IAuthService
         var otpCode = await IssueOtpAsync(user.Id, "Reset your VillaHub password", cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        await _emailService.SendEmailAsync(
+        var template = EmailTemplates.ResetPassword(user.FullName, otpCode, OtpLifetimeMinutes);
+        var emailResult = await _emailService.SendEmailAsync(
             user.Email,
-            "Reset your VillaHub password",
-            $"Your VillaHub password reset code is {otpCode}. It expires in {OtpLifetimeMinutes} minutes.",
+            template.Subject,
+            template.HtmlBody,
+            template.PlainTextBody,
             cancellationToken);
 
-        return Result<string>.Success("Password reset OTP has been sent to your email.", "OTP sent.");
+        if (!emailResult.Sent && !emailResult.UsedDevelopmentFallback)
+        {
+            return Result<string>.Failure(ResultStatus.ValidationError, "Could not send the password reset email right now. Please try again later.");
+        }
+
+        var message = emailResult.UsedDevelopmentFallback
+            ? $"Password reset OTP has been sent to your email. Development code: {otpCode}"
+            : "Password reset OTP has been sent to your email.";
+        return Result<string>.Success(message, emailResult.UsedDevelopmentFallback ? "OTP sent (development mode)." : "OTP sent.");
     }
 
     public async Task<Result<string>> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default)

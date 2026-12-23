@@ -1,0 +1,30 @@
+@if (TempData["Success"] is string successMessage)
+{
+    <div class="alert alert--success" role="status" data-alert>
+        <span class="alert__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+        </span>
+        <div class="alert__body">@successMessage</div>
+        <button type="button" class="alert__close" data-alert-close aria-label="Dismiss notification">&times;</button>
+    </div>
+}
+@if (TempData["Error"] is string errorMessage)
+{
+    <div class="alert alert--error" role="alert" data-alert>
+        <span class="alert__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></svg>
+        </span>
+        <div class="alert__body">@errorMessage</div>
+        <button type="button" class="alert__close" data-alert-close aria-label="Dismiss notification">&times;</button>
+    </div>
+}
+@if (TempData["Info"] is string infoMessage)
+{
+    <div class="alert alert--info" role="status" data-alert>
+        <span class="alert__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+        </span>
+        <div class="alert__body">@infoMessage</div>
+        <button type="button" class="alert__close" data-alert-close aria-label="Dismiss notification">&times;</button>
+    </div>
+}

@@ -3,6 +3,8 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using VillaHub.API.Middleware;
@@ -78,6 +80,7 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(conn
 
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("Jwt"));
 builder.Services.Configure<AdminSettings>(builder.Configuration.GetSection("Admin"));
+builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("EmailSettings"));
 
 var jwtSettings = builder.Configuration.GetSection("Jwt").Get<JwtSettings>()
     ?? throw new InvalidOperationException("Jwt settings are not configured.");
@@ -149,7 +152,11 @@ builder.Services.AddScoped<IOtpCodeRepository, OtpCodeRepository>();
 builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddScoped<ITokenHasher, Sha256TokenHasher>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
-builder.Services.AddScoped<IEmailService, LogEmailService>();
+builder.Services.AddScoped<IEmailService>(serviceProvider =>
+    new SmtpEmailService(
+        serviceProvider.GetRequiredService<IOptions<EmailSettings>>(),
+        serviceProvider.GetRequiredService<ILogger<SmtpEmailService>>(),
+        builder.Environment.IsDevelopment()));
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IVillaRepository, VillaRepository>();
@@ -165,6 +172,7 @@ builder.Services.AddScoped<IReviewRepository, ReviewRepository>();
 builder.Services.AddScoped<IReviewService, ReviewService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<AdminSeeder>();
+builder.Services.AddScoped<DemoDataSeeder>();
 
 builder.Services.AddScoped<IValidator<RegisterRequest>, RegisterRequestValidator>();
 builder.Services.AddScoped<IValidator<VerifyOtpRequest>, VerifyOtpRequestValidator>();
@@ -207,6 +215,12 @@ using (var scope = app.Services.CreateScope())
     await db.Database.MigrateAsync();
     var adminSeeder = scope.ServiceProvider.GetRequiredService<AdminSeeder>();
     await adminSeeder.SeedAsync();
+
+    if (app.Environment.IsDevelopment())
+    {
+        var demoDataSeeder = scope.ServiceProvider.GetRequiredService<DemoDataSeeder>();
+        await demoDataSeeder.SeedAsync();
+    }
 }
 
 app.Run();

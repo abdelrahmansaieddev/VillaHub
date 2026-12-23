@@ -1,5 +1,6 @@
-using System.ComponentModel.DataAnnotations;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
+using VillaHub.Web.Helpers;
 using VillaHub.Web.Models.Api;
 using VillaHub.Web.Models.ViewModels;
 using VillaHub.Web.Services;
@@ -43,6 +44,12 @@ public class AccountController : WebControllerBase
 
         if (!response.Success || response.Data is null)
         {
+            if (MentionsUnverifiedEmail(response))
+            {
+                TempData["Error"] = "Your email is not verified yet. Enter the 6-digit code we sent you, or resend it below.";
+                return RedirectToAction(nameof(VerifyOtp), new { email = model.Email });
+            }
+
             AddApiErrors(response);
             return View(model);
         }
@@ -87,14 +94,20 @@ public class AccountController : WebControllerBase
             Role = model.Role
         }, cancellationToken);
 
-        if (!response.Success)
+        if (!response.Success || response.Data is null)
         {
             AddApiErrors(response);
             return View(model);
         }
 
-        TempData["Success"] = response.Message ?? "Registration successful. Please verify the OTP sent to your email.";
-        return RedirectToAction(nameof(VerifyOtp), new { email = model.Email });
+        TempData["Success"] = response.Message;
+        if (!string.IsNullOrWhiteSpace(response.Data.DevelopmentHint))
+        {
+            TempData["DevHint"] = response.Data.DevelopmentHint;
+        }
+
+        var email = string.IsNullOrWhiteSpace(response.Data.Email) ? model.Email : response.Data.Email;
+        return RedirectToAction(nameof(VerifyOtp), new { email });
     }
 
     [HttpGet]
@@ -105,8 +118,13 @@ public class AccountController : WebControllerBase
             return RedirectToAction("Index", "Home");
         }
 
-        var resolvedEmail = email ?? TempData["VerifyEmail"] as string ?? string.Empty;
-        return View(new VerifyOtpViewModel { Email = resolvedEmail });
+        var model = new VerifyOtpViewModel
+        {
+            Email = email ?? string.Empty,
+            DevHint = TempData["DevHint"] as string
+        };
+
+        return View(model);
     }
 
     [HttpPost]
@@ -130,7 +148,7 @@ public class AccountController : WebControllerBase
             return View(model);
         }
 
-        TempData["Success"] = response.Message ?? "Email verified successfully. You can login now.";
+        TempData["Success"] = "Email verified successfully. You can sign in now.";
         return RedirectToAction(nameof(Login));
     }
 
@@ -138,7 +156,7 @@ public class AccountController : WebControllerBase
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ResendOtp(string email, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(email) || !new EmailAddressAttribute().IsValid(email))
+        if (!IsValidEmail(email))
         {
             TempData["Error"] = "Enter a valid email address to resend the OTP.";
             return RedirectToAction(nameof(Register));
@@ -147,7 +165,12 @@ public class AccountController : WebControllerBase
         var response = await _auth.ResendOtpAsync(new ResendOtpRequest { Email = email }, cancellationToken);
         if (response.Success)
         {
-            TempData["Success"] = response.Message ?? "A new OTP has been sent.";
+            var text = !string.IsNullOrWhiteSpace(response.Data) ? response.Data! : response.Message ?? "A new OTP has been sent.";
+            TempData["Success"] = text;
+            if (text.Contains("Development code", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["DevHint"] = text;
+            }
         }
         else
         {
@@ -155,6 +178,114 @@ public class AccountController : WebControllerBase
         }
 
         return RedirectToAction(nameof(VerifyOtp), new { email });
+    }
+
+    [HttpGet]
+    public IActionResult ForgotPassword()
+    {
+        if (IsAuthenticated)
+        {
+            return RedirectToAction("Index", "Home");
+        }
+
+        return View(new ForgotPasswordViewModel());
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(model);
+        }
+
+        var response = await _auth.ForgotPasswordAsync(new ForgotPasswordRequest { Email = model.Email }, cancellationToken);
+        if (!response.Success)
+        {
+            AddApiErrors(response);
+            return View(model);
+        }
+
+        var text = !string.IsNullOrWhiteSpace(response.Data) ? response.Data! : response.Message ?? "Password reset code sent. Enter it below with your new password.";
+        TempData["Success"] = text;
+        if (text.Contains("Development code", StringComparison.OrdinalIgnoreCase))
+        {
+            TempData["DevHint"] = text;
+        }
+
+        return RedirectToAction(nameof(ResetPassword), new { email = model.Email });
+    }
+
+    [HttpGet]
+    public IActionResult ResetPassword(string? email = null)
+    {
+        if (IsAuthenticated)
+        {
+            return RedirectToAction("Index", "Home");
+        }
+
+        var model = new ResetPasswordViewModel
+        {
+            Email = email ?? string.Empty,
+            DevHint = TempData["DevHint"] as string
+        };
+
+        return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResetPassword(ResetPasswordViewModel model, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(model);
+        }
+
+        var response = await _auth.ResetPasswordAsync(new ResetPasswordRequest
+        {
+            Email = model.Email,
+            Code = model.Code,
+            NewPassword = model.NewPassword
+        }, cancellationToken);
+
+        if (!response.Success)
+        {
+            AddApiErrors(response);
+            return View(model);
+        }
+
+        TempData["Success"] = "Password reset successfully. Sign in with your new password.";
+        return RedirectToAction(nameof(Login));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResendResetOtp(string email, CancellationToken cancellationToken)
+    {
+        if (!IsValidEmail(email))
+        {
+            TempData["Error"] = "Enter a valid email address to resend the reset code.";
+            return RedirectToAction(nameof(ForgotPassword));
+        }
+
+        var response = await _auth.ForgotPasswordAsync(new ForgotPasswordRequest { Email = email }, cancellationToken);
+        if (response.Success)
+        {
+            var text = !string.IsNullOrWhiteSpace(response.Data) ? response.Data! : response.Message ?? "A new reset code has been sent.";
+            TempData["Success"] = text;
+            if (text.Contains("Development code", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["DevHint"] = text;
+            }
+        }
+        else
+        {
+            TempData["Error"] = ErrorText(response);
+        }
+
+        return RedirectToAction(nameof(ResetPassword), new { email });
     }
 
     [HttpPost]
@@ -165,4 +296,8 @@ public class AccountController : WebControllerBase
         TempData["Success"] = "You have been logged out.";
         return RedirectToAction("Index", "Home");
     }
+
+    private static bool IsValidEmail(string? email) =>
+        !string.IsNullOrWhiteSpace(email)
+        && Regex.IsMatch(email.Trim(), WebValidation.EmailPattern, RegexOptions.CultureInvariant);
 }
