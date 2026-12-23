@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+.vs/
+.git/
+.gitignore
+*.user
+.env
+.env.*
+!.env.example
+**/appsettings.Development.json
+NEXT-PROMPT.md
+README.md
+TestResults/
+src/VillaHub.API/wwwroot/uploads/
+src/VillaHub.UnitTests/

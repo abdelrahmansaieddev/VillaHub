@@ -6,3 +6,4 @@ appsettings.Development.json
 .env
 TestResults/
 src/VillaHub.API/wwwroot/uploads/
+NEXT-PROMPT.md
